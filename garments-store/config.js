@@ -13,6 +13,12 @@ window.SHOP = {
   freeDeliveryAbove: 999,
   deliveryCharge: 60,
   instagram: "",                    // optional
+  // Supabase: products yahin se aate hain aur har order yahan save hota hai.
+  // anonKey public key hai (browser me dikhna normal hai); data RLS rules se safe hai.
+  supabase: {
+    url: "https://scdlfarbnucbjvhgszxf.supabase.co",
+    anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNjZGxmYXJibnVjYmp2aGdzenhmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5Nzc4ODksImV4cCI6MjExMTU1Mzg4OX0.tSmsNazuaqXbGyxkeBIDQdRiM25P1s4_DeNGRIL_GZ4"
+  },
   credit: { text: "Website by JBR", link: "#" }, // aapka (developer) naam footer me
 
   categoryImages: { men: IMG + "c1.webp", women: IMG + "c2.webp", kids: IMG + "c3.webp" },
@@ -29,6 +35,7 @@ window.SHOP = {
       img: IMG + "h3.webp", bg: "#e2f2e6" }
   ],
 
+  /* Backup list: Supabase band ho to ye dikhenge. Asli products Supabase ki "products" table me edit karo. */
   /* category: men | women | kids */
   products: [
     { id: 1, name: "Men's Casual Shirt", category: "men", price: 799, mrp: 1299, sizes: ["S","M","L","XL","XXL"],

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Shop Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1c1c1c;--muted:#6b6b6b;--green:#1f6b35;--line:#e6e6e6;--soft:#f6f6f4}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Poppins,system-ui,sans-serif;color:var(--ink);background:var(--soft);font-size:14px}
+button,input,select{font:inherit}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+header{background:#111;color:#fff}
+header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header a{color:#7fd69a;text-decoration:none}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+.login{max-width:360px;margin:60px auto}
+.login h2{margin-bottom:12px}
+input,select{width:100%;padding:9px 11px;border:1px solid #ccc;border-radius:8px;background:#fff}
+.btn{padding:9px 18px;border:0;border-radius:8px;background:#111;color:#fff;cursor:pointer;font-weight:500}
+.btn.green{background:var(--green)}.btn.light{background:#eee;color:#111}
+.btn:disabled{opacity:.6}
+.err{color:#c0392b;margin-top:8px;min-height:20px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+.stat b{display:block;font-size:22px}.stat span{color:var(--muted);font-size:12px}
+.tabs{display:flex;gap:8px;margin-top:16px}
+.tabs button{padding:8px 16px;border-radius:20px;border:1px solid var(--line);background:#fff;cursor:pointer}
+.tabs button.on{background:var(--green);color:#fff;border-color:var(--green)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.bar select{width:auto}
+.order{border-top:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:1.3fr 1.6fr .8fr;gap:12px}
+.order:first-of-type{border-top:0}
+.order small{color:var(--muted)}
+.order ul{list-style:none}
+.pill{display:inline-block;padding:2px 10px;border-radius:20px;font-size:12px;font-weight:600;background:#eee}
+.s-new{background:#fff3cd}.s-confirmed{background:#dbe8fb}.s-shipped{background:#e9dcfb}.s-delivered{background:#e3f5e8;color:var(--green)}.s-cancelled{background:#fbe0e0;color:#c0392b}
+.wa{color:var(--green);text-decoration:none;font-weight:500}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 6px;border-top:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--muted);border:0}
+td input{padding:6px 8px}
+td img{width:44px;height:44px;object-fit:cover;border-radius:6px;background:var(--soft)}
+.grid-add{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 2fr 3fr auto;gap:8px;margin-top:10px}
+.empty{color:var(--muted);padding:20px 0;text-align:center}
+@media (max-width:760px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .order{grid-template-columns:1fr}
+  .grid-add{grid-template-columns:1fr 1fr}
+  .tbl-wrap{overflow-x:auto}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap"><b id="shopName">Shop Admin</b><span><span id="who"></span> <a href="#" id="logout" hidden>Logout</a></span></div></header>
+
+<div class="wrap">
+  <form class="card login" id="loginForm" hidden>
+    <h2>Admin Login</h2>
+    <p style="margin-bottom:6px"><input type="email" name="email" placeholder="Email" required></p>
+    <p style="margin-bottom:10px"><input type="password" name="password" placeholder="Password" required></p>
+    <button class="btn green" style="width:100%">Login</button>
+    <p class="err" id="loginErr"></p>
+  </form>
+
+  <div id="app" hidden>
+    <div class="stats">
+      <div class="stat"><b id="stToday">0</b><span>Aaj ke orders</span></div>
+      <div class="stat"><b id="stNew">0</b><span>Naye (pending)</span></div>
+      <div class="stat"><b id="stSales">₹0</b><span>Is mahine ki sale</span></div>
+      <div class="stat"><b id="stAll">0</b><span>Total orders</span></div>
+    </div>
+    <div class="tabs"><button data-t="orders" class="on">Orders</button><button data-t="products">Products</button></div>
+
+    <section class="card" id="ordersView">
+      <div class="bar">
+        <b>Orders</b>
+        <span><select id="statusFilter"><option value="">Sab status</option><option>new</option><option>confirmed</option><option>shipped</option><option>delivered</option><option>cancelled</option></select>
+        <button class="btn light" id="refresh">↻ Refresh</button></span>
+      </div>
+      <div id="orders"></div>
+    </section>
+
+    <section class="card" id="productsView" hidden>
+      <div class="bar"><b>Products</b><small style="color:var(--muted)">Price badal kar ✓ Save dabao. Hide karne se product website se hat jayega.</small></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th></th><th>Naam</th><th>Category</th><th>Price</th><th>MRP</th><th>Sizes (comma)</th><th>Live</th><th></th></tr></thead>
+        <tbody id="prodRows"></tbody>
+      </table></div>
+      <p style="margin-top:16px"><b>Naya product</b></p>
+      <form class="grid-add" id="addForm">
+        <input name="name" placeholder="Naam" required>
+        <select name="category"><option value="men">Men</option><option value="women">Women</option><option value="kids">Kids</option></select>
+        <input name="price" type="number" min="0" placeholder="Price" required>
+        <input name="mrp" type="number" min="0" placeholder="MRP" required>
+        <input name="sizes" placeholder="S,M,L,XL" required>
+        <input name="img" type="url" placeholder="Image URL">
+        <button class="btn green">+ Add</button>
+      </form>
+      <p class="err" id="prodErr"></p>
+    </section>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>
+(() => {
+  const S = window.SHOP, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const rs = n => "₹" + Number(n).toLocaleString("en-IN");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  $("#shopName").textContent = `${S.name} ${S.tagline} · Admin`;
+  const sb = supabase.createClient(S.supabase.url, S.supabase.anonKey);
+  const STATUSES = ["new", "confirmed", "shipped", "delivered", "cancelled"];
+  let orders = [];
+
+  async function boot() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { $("#loginForm").hidden = false; $("#app").hidden = true; $("#logout").hidden = true; $("#who").textContent = ""; return; }
+    const { data: adm } = await sb.from("admins").select("email").limit(1);
+    if (!adm || !adm.length) {
+      await sb.auth.signOut();
+      $("#loginForm").hidden = false; $("#loginErr").textContent = "Ye email admin list me nahi hai.";
+      return;
+    }
+    $("#loginForm").hidden = true; $("#app").hidden = false; $("#logout").hidden = false;
+    $("#who").textContent = session.user.email;
+    loadOrders(); loadProducts();
+  }
+
+  $("#loginForm").onsubmit = async e => {
+    e.preventDefault(); $("#loginErr").textContent = "";
+    const f = Object.fromEntries(new FormData(e.target));
+    const { error } = await sb.auth.signInWithPassword({ email: f.email, password: f.password });
+    if (error) { $("#loginErr").textContent = "Login fail: " + error.message; return; }
+    boot();
+  };
+  $("#logout").onclick = async e => { e.preventDefault(); await sb.auth.signOut(); boot(); };
+  $$(".tabs button").forEach(b => b.onclick = () => {
+    $$(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+    $("#ordersView").hidden = b.dataset.t !== "orders"; $("#productsView").hidden = b.dataset.t !== "products";
+  });
+
+  // ---------- orders ----------
+  async function loadOrders() {
+    const { data, error } = await sb.from("orders").select("*").order("created_at", { ascending: false }).limit(500);
+    if (error) { $("#orders").innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+    orders = data; drawOrders(); drawStats();
+  }
+  function drawStats() {
+    const now = new Date(), today = now.toDateString();
+    const live = orders.filter(o => o.status !== "cancelled");
+    $("#stToday").textContent = orders.filter(o => new Date(o.created_at).toDateString() === today).length;
+    $("#stNew").textContent = orders.filter(o => o.status === "new").length;
+    $("#stSales").textContent = rs(live.filter(o => { const d = new Date(o.created_at); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).reduce((s, o) => s + o.total, 0));
+    $("#stAll").textContent = orders.length;
+  }
+  function drawOrders() {
+    const f = $("#statusFilter").value;
+    const list = orders.filter(o => !f || o.status === f);
+    $("#orders").innerHTML = list.length ? list.map(o => {
+      const phone = o.phone.replace(/\D/g, "");
+      const wa = "https://wa.me/" + (phone.length === 10 ? "91" + phone : phone);
+      return `<div class="order">
+        <div><b>${esc(o.order_code)}</b> <span class="pill s-${o.status}">${o.status}</span><br>
+          <small>${new Date(o.created_at).toLocaleString("en-IN")}</small><br>
+          ${esc(o.customer_name)} · <a class="wa" href="${wa}" target="_blank" rel="noopener">💬 ${esc(o.phone)}</a><br>
+          <small>${esc(o.address)}, ${esc(o.city)} - ${esc(o.pincode)}</small></div>
+        <div><ul>${o.items.map(i => `<li>${esc(i.name)} <small>(${esc(i.size)} × ${i.qty})</small> — ${rs(i.line_total)}</li>`).join("")}</ul>
+          <small>Delivery: ${o.delivery ? rs(o.delivery) : "FREE"} · ${esc(o.payment)}</small><br><b>Total: ${rs(o.total)}</b></div>
+        <div><select data-id="${o.id}">${STATUSES.map(s => `<option ${s === o.status ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+      </div>`;
+    }).join("") : `<p class="empty">Abhi koi order nahi hai.</p>`;
+  }
+  $("#orders").onchange = async e => {
+    const sel = e.target.closest("select[data-id]"); if (!sel) return;
+    sel.disabled = true;
+    const { error } = await sb.from("orders").update({ status: sel.value }).eq("id", sel.dataset.id);
+    sel.disabled = false;
+    if (error) return alert(error.message);
+    orders.find(o => o.id === sel.dataset.id).status = sel.value; drawOrders(); drawStats();
+  };
+  $("#statusFilter").onchange = drawOrders;
+  $("#refresh").onclick = loadOrders;
+
+  // ---------- products ----------
+  async function loadProducts() {
+    const { data, error } = await sb.from("products").select("*").order("sort").order("id");
+    if (error) { $("#prodErr").textContent = error.message; return; }
+    $("#prodRows").innerHTML = data.map(p => `<tr data-id="${p.id}">
+      <td><img src="${esc(p.img)}" alt=""></td>
+      <td><input name="name" value="${esc(p.name)}"></td>
+      <td><select name="category">${["men", "women", "kids"].map(c => `<option ${c === p.category ? "selected" : ""}>${c}</option>`).join("")}</select></td>
+      <td><input name="price" type="number" min="0" value="${p.price}" style="width:90px"></td>
+      <td><input name="mrp" type="number" min="0" value="${p.mrp}" style="width:90px"></td>
+      <td><input name="sizes" value="${esc(p.sizes.join(","))}"></td>
+      <td><input name="active" type="checkbox" ${p.active ? "checked" : ""} style="width:auto"></td>
+      <td><button class="btn" data-save>✓ Save</button></td></tr>`).join("");
+  }
+  const rowData = el => {
+    const v = n => el.querySelector(`[name=${n}]`);
+    return { name: v("name").value.trim(), category: v("category").value, price: +v("price").value, mrp: +v("mrp").value,
+      sizes: v("sizes").value.split(",").map(s => s.trim()).filter(Boolean), ...(v("active") ? { active: v("active").checked } : {}) };
+  };
+  $("#prodRows").onclick = async e => {
+    const b = e.target.closest("[data-save]"); if (!b) return;
+    const tr = b.closest("tr"); b.disabled = true; $("#prodErr").textContent = "";
+    const { error } = await sb.from("products").update(rowData(tr)).eq("id", tr.dataset.id);
+    b.disabled = false; b.textContent = error ? "✕" : "Saved ✓";
+    if (error) $("#prodErr").textContent = error.message;
+    setTimeout(() => b.textContent = "✓ Save", 1500);
+  };
+  $("#addForm").onsubmit = async e => {
+    e.preventDefault(); $("#prodErr").textContent = "";
+    const d = rowData(e.target); d.img = e.target.img.value.trim() || null;
+    const { error } = await sb.from("products").insert(d);
+    if (error) { $("#prodErr").textContent = error.message; return; }
+    e.target.reset(); loadProducts();
+  };
+
+  boot();
+})();
+</script>
+</body>
+</html>

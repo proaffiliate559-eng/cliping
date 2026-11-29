@@ -5,6 +5,12 @@
   const rs = n => "₹" + Number(n).toLocaleString("en-IN");
   const fullName = `${S.name} ${S.tagline}`;
   const waLink = text => `https://wa.me/${S.whatsapp}` + (text ? `?text=${encodeURIComponent(text)}` : "");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const DB = S.supabase && S.supabase.url ? S.supabase : null;
+  const api = (path, opts = {}) => fetch(DB.url + "/rest/v1/" + path, {
+    ...opts,
+    headers: { apikey: DB.anonKey, Authorization: "Bearer " + DB.anonKey, "Content-Type": "application/json", ...(opts.headers || {}) }
+  }).then(async r => { const j = await r.json().catch(() => null); if (!r.ok) throw new Error((j && j.message) || r.status); return j; });
   const fallbackImg = name => "data:image/svg+xml;utf8," + encodeURIComponent(
     `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'><rect width='400' height='400' fill='#eef3ef'/><path d='M150 110l50-20 50 20 50 40-30 40-20-15v135H150V175l-20 15-30-40z' fill='#1f6b35' opacity='.85'/><text x='200' y='370' font-family='sans-serif' font-size='20' text-anchor='middle' fill='#333'>${name.replace(/[<&'"]/g, "")}</text></svg>`).replace(/'/g, "%27");
 
@@ -63,11 +69,11 @@
       const off = Math.round((1 - p.price / p.mrp) * 100);
       return `<article class="card">
         <div class="pic" data-open="${p.id}">
-          <img src="${p.img}" alt="${p.name}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackImg(p.name)}'">
+          <img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackImg(p.name)}'">
           <button class="heart ${wish.has(p.id) ? "on" : ""}" data-wish="${p.id}" aria-label="Wishlist"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg></button>
         </div>
         <div class="info">
-          <h4>${p.name}</h4>
+          <h4>${esc(p.name)}</h4>
           <div class="price-row"><b>${rs(p.price)}</b><s>${rs(p.mrp)}</s>${off > 0 ? `<span class="off">${off}% OFF</span>` : ""}</div>
           <button class="btn-dark" data-open="${p.id}">🛒 Add to Cart</button>
         </div>
@@ -94,6 +100,13 @@
   $$("[data-filter]").forEach(a => a.addEventListener("click", () => { setFilter(a.dataset.filter); $("#nav").classList.remove("open"); }));
   render();
 
+  // load live products from Supabase (config.js products are the offline fallback)
+  if (DB) {
+    api("products?select=id,name,category,price,mrp,sizes,img&active=eq.true&order=sort.asc,id.asc")
+      .then(rows => { if (rows && rows.length) { S.products = rows; render(); drawCart(); } })
+      .catch(e => console.warn("Supabase products load failed, using config.js", e));
+  }
+
   // nav + search
   $("#menuBtn").onclick = () => $("#nav").classList.toggle("open");
   $$("#nav a").forEach(a => a.addEventListener("click", () => {
@@ -117,7 +130,7 @@
     img.src = mProd.img; img.alt = mProd.name;
     $("#mName").textContent = mProd.name;
     $("#mPrice").innerHTML = `${rs(mProd.price)} <s>${rs(mProd.mrp)}</s>`;
-    $("#mSizes").innerHTML = mProd.sizes.map(s => `<button>${s}</button>`).join("");
+    $("#mSizes").innerHTML = mProd.sizes.map(s => `<button>${esc(s)}</button>`).join("");
     $$("#mSizes button").forEach(b => b.onclick = () => {
       mSize = b.textContent; $$("#mSizes button").forEach(x => x.classList.toggle("on", x === b));
     });
@@ -161,8 +174,8 @@
     body.innerHTML = cart.map((c, i) => {
       const p = S.products.find(x => x.id === c.id);
       return `<div class="ci">
-        <img src="${p.img}" alt="" onerror="this.onerror=null;this.src='${fallbackImg(p.name)}'">
-        <div><b>${p.name}</b><br><small>Size: ${c.size} · ${rs(p.price)}</small><br>
+        <img src="${esc(p.img)}" alt="" onerror="this.onerror=null;this.src='${fallbackImg(p.name)}'">
+        <div><b>${esc(p.name)}</b><br><small>Size: ${esc(c.size)} · ${rs(p.price)}</small><br>
           <span class="qty"><button data-dec="${i}">−</button><span>${c.qty}</span><button data-inc="${i}">+</button></span></div>
         <button class="rm" data-rm="${i}">Remove</button>
       </div>`;
@@ -187,34 +200,50 @@
   drawCart();
 
   // ---------- checkout -> WhatsApp ----------
-  $("#checkout").onsubmit = e => {
+  $("#checkout").onsubmit = async e => {
     e.preventDefault();
     if (!cart.length) return;
-    const f = Object.fromEntries(new FormData(e.target));
-    const t = totals();
-    const orderId = "ORD" + Date.now().toString().slice(-6);
-    const lines = cart.map((c, i) => {
-      const p = S.products.find(x => x.id === c.id);
-      return `${i + 1}. ${p.name}\n   Size: ${c.size} | Qty: ${c.qty} | ${rs(p.price * c.qty)}`;
-    });
+    const form = e.target, btn = form.querySelector("button[type=submit]");
+    const f = Object.fromEntries(new FormData(form));
+    // open the tab now (inside the click) so popup blockers allow it; fill the URL after saving
+    const win = window.open("", "_blank");
+    btn.disabled = true; btn.textContent = "Order save ho raha hai…";
+
+    let order = null;
+    if (DB) {
+      try {
+        order = await api("rpc/place_order", { method: "POST", body: JSON.stringify({
+          p_name: f.name, p_phone: f.phone, p_address: f.address, p_city: f.city, p_pincode: f.pincode,
+          p_payment: f.payment, p_items: cart.map(c => ({ id: c.id, size: c.size, qty: c.qty }))
+        }) });
+      } catch (err) { console.warn("Order save failed, sending on WhatsApp only", err); }
+    }
+    if (!order) { // offline fallback: same message, local numbers
+      const t = totals();
+      order = { order_code: "ORD" + Date.now().toString().slice(-6), subtotal: t.sub, delivery: t.del, total: t.total,
+        items: cart.map(c => { const p = S.products.find(x => x.id === c.id); return { name: p.name, size: c.size, qty: c.qty, line_total: p.price * c.qty }; }) };
+    }
+    const lines = order.items.map((it, i) => `${i + 1}. ${it.name}\n   Size: ${it.size} | Qty: ${it.qty} | ${rs(it.line_total)}`);
     const msg =
 `🛍️ *NEW ORDER — ${fullName}*
-Order ID: ${orderId}
+Order ID: ${order.order_code}
 
 ${lines.join("\n")}
 
-Subtotal: ${rs(t.sub)}
-Delivery: ${t.del ? rs(t.del) : "FREE"}
-*Total: ${rs(t.total)}*
+Subtotal: ${rs(order.subtotal)}
+Delivery: ${order.delivery ? rs(order.delivery) : "FREE"}
+*Total: ${rs(order.total)}*
 Payment: ${f.payment}
 
 👤 *Customer Details*
 Name: ${f.name}
 Mobile: ${f.phone}
 Address: ${f.address}, ${f.city} - ${f.pincode}`;
-    window.open(waLink(msg), "_blank");
-    cart = []; save(); e.target.reset(); closeCart();
-    toast("Order WhatsApp par bhej diya ✓");
+    const url = waLink(msg);
+    if (win) win.location.href = url; else location.href = url;
+    btn.disabled = false; btn.textContent = "Place Order on WhatsApp";
+    cart = []; save(); form.reset(); closeCart();
+    toast(`Order ${order.order_code} bhej diya ✓`);
   };
 
   // ---------- helpers ----------
