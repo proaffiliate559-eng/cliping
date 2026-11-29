@@ -15,4 +15,4 @@ The full order (items, size, qty, total, address) opens **on the client's WhatsA
 - `products`: name, category (`men`/`women`/`kids`), price, mrp, sizes, img
 - `credit`: your name in the footer ("Website by JBR")
 
-For images, put the client's own photos in an `images/` folder and set `img: "images/shirt1.jpg"`.
+Images: the demo images are AI-generated (no copyright) and hosted on Vercel Blob. For a real client, put their own photos in an `images/` folder and set `img: "images/shirt1.jpg"`.

@@ -19,6 +19,7 @@
   $$("[data-tel]").forEach(e => e.href = "tel:+" + S.whatsapp);
   $$("[data-map]").forEach(e => e.href = S.mapLink);
   $$("[data-wa]").forEach(e => e.href = waLink(`Hi ${fullName}, mujhe aapke products ke baare me jaankari chahiye.`));
+  $$("[data-cat]").forEach(e => { const u = (S.categoryImages || {})[e.dataset.cat]; if (u) e.src = u; else e.hidden = true; });
   $("#year").textContent = new Date().getFullYear();
   const credit = $("#credit"); credit.textContent = S.credit.text; credit.href = S.credit.link;
 
