@@ -1,0 +1,43 @@
+@import "tailwindcss";
+@source "../*.html";
+@source "../js";
+
+@theme {
+  --color-brand: #8B1E3F;
+  --color-brand-dark: #6f1832;
+  --color-brand-50: #fbf1f4;
+  --color-ink: #222222;
+  --font-sans: "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; scroll-behavior: smooth; }
+  body { background: #FFFFFF; color: #222; font-size: 16px; }
+  [hidden] { display: none !important; }
+  button, a { touch-action: manipulation; }
+  button:disabled { cursor: not-allowed; opacity: .5; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+}
+
+@layer components {
+  .card { box-shadow: 0 1px 2px rgb(0 0 0 / .04), 0 4px 16px rgb(0 0 0 / .06); }
+  .btn-primary { @apply inline-flex flex-col items-center justify-center gap-0 h-13 px-5 rounded-xl bg-brand text-white font-semibold text-[15px] leading-tight hover:bg-brand-dark active:scale-[.98] transition; }
+  .btn-primary:has(svg) { @apply flex-row gap-2; }
+  .btn-outline { @apply inline-flex flex-col items-center justify-center h-13 px-5 rounded-xl border-2 border-brand text-brand font-semibold text-[15px] leading-tight bg-white active:scale-[.98] transition; }
+  .btn-wa { @apply inline-flex items-center justify-center gap-2 h-13 px-5 rounded-xl bg-[#25D366] text-white font-semibold; }
+  .field { @apply flex flex-col gap-1 min-w-0; }
+  .field label { @apply text-sm font-medium text-gray-700; }
+  .field input, .field textarea, .field select { @apply w-full rounded-xl border border-gray-200 bg-white px-3.5 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/20; }
+  .field input, .field select { @apply h-12; }
+  .field textarea { @apply py-3; }
+  .field .invalid, .invalid { @apply border-red-500 ring-2 ring-red-500/15; }
+  .err { @apply text-sm text-red-600 empty:hidden; }
+  .pay-box { @apply flex flex-col gap-0.5 rounded-xl border-2 border-gray-200 p-3.5 font-semibold text-sm cursor-pointer h-full; }
+  .pay-box small { @apply font-normal text-xs text-gray-500; }
+  .peer:checked + .pay-box { @apply border-brand bg-brand-50; }
+  .peer:focus-visible + .pay-box { @apply ring-2 ring-brand/40; }
+  .tab { @apply h-11 px-5 rounded-full text-sm font-semibold bg-white border border-gray-200 shrink-0; }
+  .tab-on { @apply bg-ink text-white border-ink; }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
