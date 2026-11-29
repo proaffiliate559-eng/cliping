@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /admin.html
+Disallow: /checkout.html
+Disallow: /success.html
+Sitemap: https://jbr-shop.vercel.app/sitemap.xml

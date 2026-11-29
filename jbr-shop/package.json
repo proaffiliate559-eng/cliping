@@ -1,0 +1,15 @@
+{
+  "name": "jbr-shop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mobile-first clothing store with WhatsApp ordering",
+  "scripts": {
+    "build:css": "tailwindcss -i src/input.css -o assets/app.css --minify",
+    "watch:css": "tailwindcss -i src/input.css -o assets/app.css --watch",
+    "dev": "npx --yes serve -l 5173 ."
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.13",
+    "tailwindcss": "^4.1.13"
+  }
+}

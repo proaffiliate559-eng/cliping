@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shop Clothes | JBR Shop</title>
+<meta name="description" content="Browse men, women, kids, ethnic and winter wear. Filter by size and price. Cash on Delivery available.">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#8B1E3F">
+<link rel="canonical" href="https://jbr-shop.vercel.app/category.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="JBR Shop">
+<meta property="og:title" content="Shop Clothes | JBR Shop">
+<meta property="og:description" content="Browse men, women, kids, ethnic and winter wear. Filter by size and price. Cash on Delivery available.">
+<meta property="og:url" content="https://jbr-shop.vercel.app/category.html">
+<meta property="og:image" content="https://jbr-shop.vercel.app/assets/img/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="preload" href="data/products.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="js/core.js">
+</head>
+<body class="bg-white text-ink font-sans antialiased">
+<main id="main" class="max-w-6xl mx-auto px-4">
+  <div class="pt-4 flex items-center gap-2">
+    <h1 id="title" class="text-xl font-semibold mr-auto">All Products</h1>
+    <span id="count" class="text-sm text-gray-500"></span>
+  </div>
+  <label class="relative block mt-3">
+    <span class="sr-only">Search products</span>
+    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" id="search-ic"></span>
+    <input id="q" type="search" placeholder="Search kurta, shirt, saree… · खोजें" class="w-full h-12 pl-11 pr-4 rounded-xl bg-gray-100 text-base outline-none focus:ring-2 focus:ring-brand/40">
+  </label>
+  <!-- category chips -->
+  <div id="chips" class="flex gap-2 overflow-x-auto no-scrollbar mt-3 -mx-4 px-4 pb-1"></div>
+  <!-- filter / sort bar -->
+  <div class="flex gap-2 mt-3">
+    <button id="filter-btn" class="flex-1 h-11 rounded-xl border border-gray-200 flex items-center justify-center gap-2 text-sm font-medium">
+      <span id="filter-ic"></span> Filter <span id="filter-n" class="hidden bg-brand text-white text-[11px] rounded-full w-5 h-5 grid place-items-center"></span></button>
+    <label class="flex-1 relative">
+      <span class="sr-only">Sort</span>
+      <select id="sort" class="w-full h-11 rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium appearance-none text-center">
+        <option value="new">Sort: Newest</option>
+        <option value="low">Price: Low to High</option>
+        <option value="high">Price: High to Low</option>
+        <option value="discount">Biggest Discount</option>
+      </select>
+    </label>
+  </div>
+  <div id="grid" class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-5 mt-4"></div>
+  <div id="empty" hidden class="text-center py-16 text-gray-500">
+    <p class="text-4xl">🔍</p><p class="mt-2 font-medium">No products found</p>
+    <p class="text-sm">Try another size or price. · दूसरा साइज़ या दाम चुनें</p>
+    <button id="clear-all" class="mt-4 h-11 px-5 rounded-xl bg-brand text-white font-medium">Clear filters</button>
+  </div>
+</main>
+<script type="module" src="js/pages/category.js"></script>
+</body>
+</html>
