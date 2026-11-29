@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garments Store</title>
+<meta name="description" content="Latest fashion for Men, Women & Kids. Order directly on WhatsApp.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="topbar">
+  <div class="wrap topbar-in">
+    <span>🚚 Free Delivery on Orders Above ₹<b data-free></b></span>
+    <span class="topbar-right"><a data-map target="_blank" rel="noopener">📍 Our Store</a> <span class="sep">|</span> <a data-tel>📞 <span data-phone></span></a></span>
+  </div>
+</div>
+
+<header class="header">
+  <div class="wrap header-in">
+    <a href="#home" class="logo">
+      <svg viewBox="0 0 64 40" aria-hidden="true"><path d="M32 4a6 6 0 0 1 6 6c0 3-3 4.5-6 6.5L4 34h56L32 16.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span><b data-name></b><b data-tagline></b></span>
+    </a>
+    <nav class="nav" id="nav">
+      <a href="#home" class="active">Home</a>
+      <a href="#shop" data-filter="men">Men</a>
+      <a href="#shop" data-filter="women">Women</a>
+      <a href="#shop" data-filter="kids">Kids</a>
+      <a href="#about">About</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <div class="icons">
+      <button class="icon-btn" id="searchBtn" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+      <a class="icon-btn wa" data-wa target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3Zm0 23.6c-2 0-4-.6-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6Zm5.8-7.9c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2l-1 1.2c-.2.2-.4.2-.7.1a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.2-1.2 2.9s1.2 3.4 1.4 3.6c.2.2 2.4 3.7 5.9 5.2 2.2.9 3 1 4.1.8.7-.1 1.9-.8 2.2-1.5.3-.8.3-1.4.2-1.5l-.6-.4Z"/></svg></a>
+      <button class="icon-btn" id="cartBtn" aria-label="Cart"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><span class="badge" id="cartCount">0</span></button>
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+  </div>
+  <div class="searchbar" id="searchBar"><div class="wrap"><input id="searchInput" type="search" placeholder="Search shirts, kurti, jeans…"></div></div>
+</header>
+
+<main>
+  <section class="hero" id="home">
+    <div class="slides" id="slides"></div>
+    <button class="arrow prev" id="prev" aria-label="Previous">‹</button>
+    <button class="arrow next" id="next" aria-label="Next">›</button>
+    <div class="dots" id="dots"></div>
+  </section>
+
+  <section class="wrap cats">
+    <a href="#shop" data-filter="men" class="cat c-men">
+      <div><h3>Men's<br>Collection</h3><p>Look Sharp. Feel Confident.</p><span class="pill">Shop Men →</span></div>
+      <img src="https://images.unsplash.com/photo-1617137968427-85924c800a22?w=500&q=80" alt="" onerror="this.remove()">
+    </a>
+    <a href="#shop" data-filter="women" class="cat c-women">
+      <div><h3>Women's<br>Collection</h3><p>Be Elegant. Always.</p><span class="pill">Shop Women →</span></div>
+      <img src="https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=500&q=80" alt="" onerror="this.remove()">
+    </a>
+    <a href="#shop" data-filter="kids" class="cat c-kids">
+      <div><h3>Kids<br>Collection</h3><p>Little Fashion. Big Smile.</p><span class="pill">Shop Kids →</span></div>
+      <img src="https://images.unsplash.com/photo-1503919545889-aef636e10ad4?w=500&q=80" alt="" onerror="this.remove()">
+    </a>
+  </section>
+
+  <section class="wrap" id="shop">
+    <div class="sec-head">
+      <h2>Featured Collection</h2>
+      <div class="tabs" id="tabs">
+        <button data-tab="all" class="on">All</button>
+        <button data-tab="men">Men</button>
+        <button data-tab="women">Women</button>
+        <button data-tab="kids">Kids</button>
+      </div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <p class="empty" id="empty" hidden>Koi product nahi mila.</p>
+  </section>
+
+  <section class="wrap why" id="about">
+    <h2>Why Choose <span data-fullname></span>?</h2>
+    <div class="why-item"><i>✅</i>Best Quality<br>Products</div>
+    <div class="why-item"><i>🏷️</i>Affordable<br>Prices</div>
+    <div class="why-item"><i>🚚</i>Fast Delivery<br>Across India</div>
+    <div class="why-item"><i>💬</i>Easy Order<br>on WhatsApp</div>
+  </section>
+
+  <section class="wrap cta" id="contact">
+    <div class="cta-logo"><b data-name></b><b data-tagline></b></div>
+    <div class="cta-text"><h3>Your Fashion. Our Priority.</h3><p>Shop Smart. Dress Better.</p></div>
+    <a class="btn-green" data-wa target="_blank" rel="noopener">Order on WhatsApp →</a>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-in">
+    <div><b data-fullname></b><p data-address></p></div>
+    <div><a data-tel>📞 <span data-phone></span></a><br><a data-wa target="_blank" rel="noopener">💬 WhatsApp</a></div>
+    <div class="credit">© <span id="year"></span> <span data-fullname></span> · <a id="credit" target="_blank" rel="noopener"></a></div>
+  </div>
+</footer>
+
+<a class="float-wa" data-wa target="_blank" rel="noopener" aria-label="Chat on WhatsApp"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3Zm5.8 15.7c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2l-1 1.2c-.2.2-.4.2-.7.1a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5.9-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.2-1.2 2.9s1.2 3.4 1.4 3.6c.2.2 2.4 3.7 5.9 5.2 2.2.9 3 1 4.1.8.7-.1 1.9-.8 2.2-1.5.3-.8.3-1.4.2-1.5l-.6-.4Z"/></svg></a>
+
+<!-- Cart drawer -->
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drawer" aria-label="Cart">
+  <div class="drawer-head"><h3>Your Cart</h3><button class="x" id="closeCart" aria-label="Close">✕</button></div>
+  <div class="drawer-body" id="cartItems"></div>
+  <div class="drawer-foot" id="cartFoot">
+    <div class="row"><span>Subtotal</span><b id="subtotal"></b></div>
+    <div class="row"><span>Delivery</span><b id="delivery"></b></div>
+    <div class="row total"><span>Total</span><b id="total"></b></div>
+    <form id="checkout" autocomplete="on">
+      <input name="name" placeholder="Aapka naam *" required>
+      <input name="phone" type="tel" placeholder="Mobile number *" pattern="[0-9+ ]{10,14}" required>
+      <textarea name="address" rows="2" placeholder="Pura address *" required></textarea>
+      <div class="two"><input name="city" placeholder="City *" required><input name="pincode" placeholder="Pincode *" pattern="[0-9]{6}" required></div>
+      <select name="payment"><option>Cash on Delivery</option><option>UPI / Online</option></select>
+      <button class="btn-green full" type="submit">Place Order on WhatsApp</button>
+      <p class="note">Order seedha shop ke WhatsApp par jayega.</p>
+    </form>
+  </div>
+</aside>
+
+<!-- Size picker -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-card">
+    <button class="x" id="closeModal" aria-label="Close">✕</button>
+    <img id="mImg" alt="">
+    <div>
+      <h3 id="mName"></h3>
+      <p class="price" id="mPrice"></p>
+      <p class="lbl">Select Size</p>
+      <div class="sizes" id="mSizes"></div>
+      <p class="lbl">Quantity</p>
+      <div class="qty"><button id="qMinus">−</button><span id="qVal">1</span><button id="qPlus">+</button></div>
+      <button class="btn-dark full" id="mAdd">Add to Cart</button>
+      <button class="btn-green full" id="mBuy">Buy Now on WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
