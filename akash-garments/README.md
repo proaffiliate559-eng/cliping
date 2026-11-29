@@ -27,7 +27,7 @@ On every page there is a sticky bottom bar on mobile (Home, Categories, Cart, Wh
 4. **Deploy**
    - **Vercel**: Import the GitHub repo, set *Root Directory* = `akash-garments`, Framework = *Other*, no build command. Deploy.
    - **Netlify**: Add new site from Git, *Base directory* = `akash-garments`, publish directory `.`, no build command.
-5. Replace `https://akashgarments.vercel.app` with your real domain in the HTML `<head>` tags (canonical / og:url / og:image), `robots.txt` and `sitemap.xml`.
+5. Replace `https://akash-garments.vercel.app` with your real domain in the HTML `<head>` tags (canonical / og:url / og:image), `robots.txt` and `sitemap.xml`.
    WhatsApp and Instagram link previews need the full `og:image` URL.
 
 Run locally: `python3 -m http.server 5173` (or `npm run dev`), then open http://localhost:5173.

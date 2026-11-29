@@ -2,4 +2,4 @@ User-agent: *
 Disallow: /admin.html
 Disallow: /checkout.html
 Disallow: /success.html
-Sitemap: https://akashgarments.vercel.app/sitemap.xml
+Sitemap: https://akash-garments.vercel.app/sitemap.xml
