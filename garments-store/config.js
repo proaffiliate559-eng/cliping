@@ -1,7 +1,7 @@
 /* =====================================================
    SHOP CONFIG — har naye client ke liye sirf ye file badlo
    ===================================================== */
-const IMG = "https://rwpbra4i3kv7sfem.public.blob.vercel-storage.com/garments/"; // AI-generated, copyright-free images
+const IMG = "https://rwpbra4i3kv7sfem.public.blob.vercel-storage.com/garments/hd/"; // AI-generated, copyright-free images
 
 window.SHOP = {
   name: "Akash",                    // logo line 1
