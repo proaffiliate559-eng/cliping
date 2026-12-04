@@ -80,13 +80,14 @@ function freshState(withDemo) {
 let state;
 function load() {
   try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
-  if (!state || !Array.isArray(state.products)) { state = freshState(true); save(); }
+  if (!state || !Array.isArray(state.products)) { state = freshState(false); save(true); }
   state.cart = state.cart || newCart();
   state.shop = Object.assign(freshState(false).shop, state.shop || {});
 }
-function save() {
+function save(noSync) {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { toast('Phone storage full hai, data save nahi hua'); }
+  if (!noSync && typeof cloudSchedule === 'function') cloudSchedule();
 }
 
 const product = (id) => state.products.find((p) => p.id === id);
@@ -131,12 +132,13 @@ const badge = (text, kind = 'success') => {
 function renderHeader() {
   const cartN = state.cart.items.length;
   const map = {
-    home: [`${esc(state.shop.counter)} • Open`, badge(`${icon('check', 'text-label-sm')} Saved`)],
+    home: [`${esc(state.shop.counter || 'Counter 1')} • Open`, syncBadge()],
     inventory: ['Stock &amp; Rates', badge(`${state.products.length} SKUs`)],
     invoice: [`Bill #${state.seq} • ${timeStr(Date.now())}`, badge(`${cartN} item${cartN === 1 ? '' : 's'}`, 'neutral')],
     scan: ['Barcode Scanner', `<button data-act="torch" type="button" aria-label="Toggle flashlight" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-container-high">${icon(scan.torch ? 'flashlight_off' : 'flashlight_on')}</button>`],
     bills: ['Bills &amp; Udhar', badge(pl(activeBills().length, 'bill'), 'neutral')],
-    settings: ['Shop Settings', ''],
+    settings: ['Shop Settings', syncBadge()],
+    login: ['', ''],
   };
   const [sub, right] = map[ui.route] || map.home;
   $('#topbar').innerHTML = `
@@ -150,6 +152,9 @@ function renderHeader() {
 }
 
 function renderNav() {
+  const hide = ui.route === 'login';
+  $('#bottomnav').classList.toggle('hidden', hide);
+  $('#topbar').classList.toggle('hidden', hide);
   const tabs = [['home', 'home', 'Home'], ['inventory', 'inventory_2', 'Inventory'], ['invoice', 'receipt_long', 'Invoice'], ['scan', 'qr_code_scanner', 'Scan']];
   const cartN = state.cart.items.length;
   $('#bottomnav').innerHTML = tabs.map(([r, ic, label]) => {
@@ -584,8 +589,22 @@ function viewSettings() {
     </form>
 
     <section class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+      <h2 class="font-title text-title-md text-light-on-surface">Account &amp; Cloud</h2>
+      <div class="flex items-center gap-gutter-md">
+        <div class="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">${icon('person', 'text-title-lg', true)}</div>
+        <div class="min-w-0"><p class="font-title text-title-md tabular-nums">${esc(cloud.user?.phone ? '+' + cloud.user.phone : '')}</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Isi number se doosre phone pe login karo, sab data mil jayega</p></div>
+      </div>
+      <div class="rounded bg-light-surface-container-low px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+        <div id="sync-line" class="flex flex-col">${syncLine()}</div>
+        <button type="button" data-act="sync-now" class="shrink-0 inline-flex items-center gap-1 min-h-[40px] px-3 rounded-full bg-light-surface-container-lowest text-light-primary shadow-sm">${icon('sync', 'text-title-md')}<span class="font-label text-label-md">Sync</span></button>
+      </div>
+      <button type="button" data-act="logout" class="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded bg-light-surface-container text-light-on-surface">${icon('logout', 'text-title-md')}<span class="font-label text-label-md">Logout</span></button>
+    </section>
+
+    <section class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
       <h2 class="font-title text-title-md text-light-on-surface">Data &amp; Backup</h2>
-      <p class="font-body text-body-sm text-light-on-surface-variant">Sara data isi phone me save hota hai. Phone badalne se pehle backup le lo.</p>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Data cloud me apne aap save hota hai. Chaho to ek file backup bhi rakh lo.</p>
       <div class="grid grid-cols-2 gap-gutter-sm">
         <button type="button" data-act="export" class="inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded bg-light-secondary-container text-light-on-secondary-container">${icon('download', 'text-title-md')}<span class="font-label text-label-md">Backup</span></button>
         <label class="inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded bg-light-surface-container text-light-on-surface cursor-pointer">${icon('upload', 'text-title-md')}<span class="font-label text-label-md">Restore</span>
@@ -593,12 +612,9 @@ function viewSettings() {
       </div>
       <a href="#/bills" class="inline-flex items-center justify-between min-h-[48px] px-gutter-md rounded bg-light-surface-container-low text-light-on-surface"><span class="font-label text-label-lg">All Bills &amp; Udhar</span>${icon('chevron_right')}</a>
       ${installEvt ? `<button type="button" data-act="install" class="inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded bg-light-primary text-light-on-primary">${icon('install_mobile', 'text-title-md')}<span class="font-label text-label-lg">Install App on Phone</span></button>` : ''}
-      <div class="grid grid-cols-2 gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant/40">
-        <button type="button" data-act="demo" class="min-h-[44px] rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-md">Load Demo Data</button>
-        <button type="button" data-act="wipe" class="min-h-[44px] rounded bg-light-error-container text-light-on-error-container font-label text-label-md">Fresh Start</button>
-      </div>
+      <button type="button" data-act="wipe" class="min-h-[44px] rounded bg-light-error-container text-light-on-error-container font-label text-label-md">Fresh Start (sab items aur bills mitao)</button>
     </section>
-    <p class="font-body text-body-sm text-light-on-surface-variant text-center">KiranaKhata v1.0 • Offline-first</p>`;
+    <p class="font-body text-body-sm text-light-on-surface-variant text-center">KiranaKhata v1.1 • Offline-first + Cloud</p>`;
 }
 
 /* ---------------------------------------------------------------- scanner */
@@ -661,12 +677,31 @@ function renderScanResult() {
     return;
   }
   if (!p) {
+    const lk = scan.lookup && scan.lookup.code === scan.code ? scan.lookup : null;
+    const f = lk && lk.data;
+    let info;
+    if (lk && lk.loading) {
+      info = `<div class="flex items-center gap-gutter-sm text-light-on-surface-variant">${icon('travel_explore', 'text-title-md')}<span class="font-body text-body-md">Catalog me naam aur MRP dhoondh raha hoon…</span></div>`;
+    } else if (f && f.source === 'catalog') {
+      info = `<div class="rounded bg-success-container text-on-success-container p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm">${icon('verified', 'text-label-lg', true)} KiranaKhata catalog me mila</span>
+        <span class="font-title text-title-md">${esc(f.name)}</span>
+        <span class="font-body text-body-md tabular-nums">${f.mrp != null ? 'MRP ' + rs(f.mrp) : 'MRP nahi pata'}${f.unit ? ' • ' + esc(f.unit) : ''}</span></div>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Bas apna rate aur stock check karke Save karo.</p>`;
+    } else if (f) {
+      info = `<div class="rounded bg-light-surface-container-low p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant">${icon('public', 'text-label-lg')} Naam online mila</span>
+        <span class="font-title text-title-md">${esc(f.name)}</span></div>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Rate (MRP) daal ke Save karo. Agli baar sab dukaanon ko ye apne aap milega.</p>`;
+    } else {
+      info = `<p class="font-body text-body-sm text-light-on-surface-variant">Ye item abhi inventory me nahi hai. Ek baar naam aur rate daal do, agli baar seedha bill me judega.</p>`;
+    }
     box.innerHTML = `<div class="flex flex-col gap-gutter-md">${auto}<div class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
       <div>${badge('Not in inventory', 'error')}
         <h2 class="font-title text-title-lg text-light-on-surface mt-1.5">Barcode scan ho gaya ✓</h2>
-        <p class="font-body text-body-sm text-light-on-surface-variant">Ye item abhi inventory me nahi hai. Ek baar naam aur rate daal do, agli baar seedha bill me judega.</p>
         <p class="font-mono text-mono-sm text-light-on-surface-variant">SKU ${esc(scan.code)}</p></div>
-      <button type="button" data-act="add-product" data-code="${esc(scan.code)}" class="inline-flex items-center justify-center gap-2 min-h-[48px] rounded bg-light-primary text-light-on-primary">${icon('add_box')}<span class="font-label text-label-lg">Add New Item</span></button>
+      ${info}
+      <button type="button" data-act="add-product" data-code="${esc(scan.code)}" ${lk && lk.loading ? 'disabled' : ''} class="inline-flex items-center justify-center gap-2 min-h-[48px] rounded bg-light-primary text-light-on-primary disabled:opacity-60">${icon('add_box')}<span class="font-label text-label-lg">${f ? 'Add to Inventory' : 'Add New Item'}</span></button>
     </div>${cartLink}</div>`;
     return;
   }
@@ -877,6 +912,14 @@ function onCode(raw, fromCamera) {
   beep(!!p);
   const vf = $('#reticle'); if (vf) { vf.classList.remove('scan-hit'); void vf.offsetWidth; vf.classList.add('scan-hit'); }
   scan.code = code; scan.pid = p ? p.id : null; scan.qty = 1;
+  if (!p) {
+    scan.lookup = { code, loading: true, data: null };
+    lookupBarcode(code).then((data) => {
+      if (!scan.lookup || scan.lookup.code !== code) return;
+      scan.lookup = { code, loading: false, data };
+      if (ui.route === 'scan' && scan.code === code && !scan.pid) renderScanResult();
+    });
+  }
   if (p && scan.mode === 'bill' && state.autoAdd) {
     addToCart(p, 1);
     toast(`${p.name} bill me joda • ${rs(cartTotals().total)}`);
@@ -897,9 +940,10 @@ async function toggleTorch() {
 }
 
 /* ---------------------------------------------------------------- sheets */
-function productSheet(p, presetCode) {
+function productSheet(p, presetCode, prefill) {
   const isNew = !p;
-  p = p || { name: '', category: '', mrp: '', price: '', stock: '', unit: 'pack', barcode: presetCode || '', low: null };
+  const pre = prefill || {};
+  p = p || { name: pre.name || '', category: pre.category || '', mrp: pre.mrp ?? '', price: pre.mrp ?? '', stock: '', unit: pre.unit || 'pack', barcode: presetCode || '', low: null };
   const units = ['pack', 'pouch', 'kg', 'g', 'litre', 'piece', 'bottle', 'box', 'dozen'];
   const body = `
     <form data-form="product" data-id="${isNew ? '' : p.id}" class="flex flex-col gap-gutter-md">
@@ -1091,12 +1135,17 @@ const actions = {
 
   /* inventory */
   'inv-filter': (el) => { ui.invFilter = el.dataset.v; renderInventoryParts(); },
-  'add-product': async (el) => { productSheet(null, el.dataset.code || ''); },
+  'add-product': async (el) => {
+    const code = el.dataset.code || '';
+    const lk = code && scan.lookup && scan.lookup.code === code ? scan.lookup.data : null;
+    productSheet(null, code, lk);
+  },
   'edit-product': (el) => { const p = product(el.dataset.id); if (p) productSheet(p); },
   'delete-product': async (el) => {
     const p = product(el.dataset.id);
     if (!p || !confirm(`"${p.name}" delete karna hai?`)) return;
     state.products = state.products.filter((x) => x.id !== p.id);
+    state.tombs = (state.tombs || []).concat(p.id);
     save(); await closeSheet(); toast('Item delete ho gaya'); refresh();
   },
   'step-stock': (el) => {
@@ -1220,11 +1269,16 @@ const actions = {
     toast('Backup file download ho gayi');
   },
   'install': async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; refresh(); },
-  'demo': () => { if (!confirm('Demo data load karne se abhi ka sara data hat jayega. Continue?')) return; state = freshState(true); save(); toast('Demo data loaded'); go('#/home'); },
-  'wipe': () => {
-    if (!confirm('Sara data (items, bills, udhar) delete ho jayega. Pehle Backup le lo. Pakka?')) return;
-    const shop = state.shop; state = freshState(false); state.shop = shop; save(); toast('Fresh start! Ab apne items jodo.'); go('#/inventory');
+  'wipe': async () => {
+    if (!confirm('Sara data (items, bills, udhar) is phone AUR cloud dono se delete ho jayega. Pehle Backup le lo. Pakka?')) return;
+    if (!(await cloudWipe())) return;
+    const keep = { shop: state.shop, seq: state.seq, storeId: state.storeId, synced: { p: {}, b: {}, c: {}, shop: state.synced?.shop }, cursor: {}, tombs: [] };
+    state = Object.assign(freshState(false), keep); save(); toast('Fresh start! Ab apne items jodo.'); go('#/inventory');
   },
+  'sync-now': () => { if (!navigator.onLine) { toast('Internet nahi hai'); return; } sync().then(() => toast(cloud.status === 'ok' ? 'Sync ho gaya' : 'Sync nahi ho paya')); },
+  'logout': () => logout(),
+  'login-change': () => { cloud.login.step = 'phone'; cloud.login.error = ''; rerenderLogin(); },
+  'login-resend': () => sendOtp(cloud.login.phone),
 };
 
 /* ------------------------------------------------------------ form submits */
@@ -1283,6 +1337,16 @@ const forms = {
     const p = findByBarcode(q) || (() => { const hits = state.products.filter((x) => x.name.toLowerCase().includes(q.toLowerCase())); return hits.length === 1 ? hits[0] : null; })();
     if (p) { addToCart(p); s.value = ''; renderSuggest(); toast(`${p.name} joda`); renderInvoiceParts(); renderNav(); }
   },
+  'login-phone': (fd) => {
+    const ph = String(fd.get('phone') || '').replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(ph)) { cloud.login.error = 'Sahi 10 ank ka mobile number daalo'; rerenderLogin(); return; }
+    sendOtp(ph);
+  },
+  'login-otp': (fd) => {
+    const t = String(fd.get('otp') || '').replace(/\D/g, '');
+    if (t.length !== 6) { cloud.login.error = '6 ank ka OTP daalo'; rerenderLogin(); return; }
+    verifyOtp(t);
+  },
   'manual-code': (fd, form) => { const c = normCode(fd.get('code')); if (!c) return; onCode(c, false); form.reset(); },
   'settings': (fd) => {
     const s = state.shop;
@@ -1311,7 +1375,8 @@ const inputs = {
         if (!Array.isArray(data.products) || !Array.isArray(data.bills)) throw new Error('bad');
         if (!confirm(`Backup me ${data.products.length} items aur ${data.bills.length} bills hain. Abhi ka data replace karna hai?`)) return;
         const base = freshState(false);
-        state = Object.assign(base, data, { shop: Object.assign(base.shop, data.shop || {}), cart: data.cart || newCart() });
+        const keep = { storeId: state.storeId, synced: { p: {}, b: {}, c: {}, shop: '' }, cursor: {}, tombs: [] };
+        state = Object.assign(base, data, { shop: Object.assign(base.shop, data.shop || {}), cart: data.cart || newCart() }, keep);
         save();
         toast('Backup restore ho gaya'); go('#/home');
       } catch { toast('Ye sahi backup file nahi hai'); }
@@ -1339,12 +1404,14 @@ document.addEventListener('focusin', (e) => { if (e.target.id === 'bill-search')
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.open) closeSheet(); });
 
 /* ----------------------------------------------------------------- router */
-const views = { home: viewHome, inventory: viewInventory, invoice: viewInvoice, scan: viewScan, bills: viewBills, settings: viewSettings };
+const views = { home: viewHome, inventory: viewInventory, invoice: viewInvoice, scan: viewScan, bills: viewBills, settings: viewSettings, login: viewLogin };
 
 function route() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
-  const next = views[path] ? path : 'home';
+  let next = views[path] ? path : 'home';
+  if (!loggedIn()) next = 'login';
+  else if (next === 'login') next = 'home';
   if (ui.route === 'scan' && next !== 'scan') stopCamera();
   ui.route = next;
   ui.query = Object.fromEntries(new URLSearchParams(qs || ''));
@@ -1356,7 +1423,7 @@ function refresh(scrollTop) {
   renderHeader(); renderNav();
   if (ui.route === 'scan' && !scrollTop && $('#cam')) { renderScanResult(); return; }
   $('#view').innerHTML = views[ui.route]();
-  $('#view').className = `px-page-margin pt-gutter-lg flex flex-col ${ui.route === 'home' ? 'gap-section' : 'gap-gutter-lg'}`;
+  $('#view').className = `px-page-margin pt-gutter-lg flex flex-col ${ui.route === 'home' || ui.route === 'login' ? 'gap-section' : 'gap-gutter-lg'}`;
   if (ui.route === 'inventory') renderInventoryParts();
   if (ui.route === 'invoice') renderInvoiceParts();
   if (ui.route === 'bills') renderBillsParts();
@@ -1370,8 +1437,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('hashchange', route);
-load();
-route();
+boot();
 // Keep the clock in the invoice header fresh.
 setInterval(() => { if (ui.route === 'invoice') renderHeader(); }, 30000);
 

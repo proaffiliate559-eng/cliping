@@ -17,6 +17,23 @@ Internet ki zaroorat nahi: sara data phone me hi save hota hai.
 
 Bill banate hi stock apne aap kam ho jata hai.
 
+## Login, cloud sync aur shared catalog (v1.1)
+
+- **Login:** mobile number + OTP (Supabase Auth). Har mobile number = ek dukaan (store).
+- **Cloud sync:** items, bills, udhar aur shop settings Supabase me save hote hain. App offline bhi chalta hai;
+  internet aate hi sync. Usi number se doosre phone pe login karo to sab data aa jata hai.
+- **Shared catalog:** koi bhi dukaan barcode wala item save kare to uska naam + MRP sab dukaanon ke liye
+  `catalog` table me chala jata hai. Doosri dukaan wahi barcode scan kare to naam aur MRP apne aap bhar jata hai.
+  Catalog me na mile to naam Open Food Facts se dhoondha jata hai (price nahi milta).
+
+Supabase project: `kiranakhata` (ap-south-1). Tables: `stores`, `products`, `bills`, `catalog`.
+Har dukaan sirf apna data dekh sakti hai (Row Level Security). Catalog me likhna sirf `contribute_catalog()` se hota hai.
+
+### SMS OTP chalu karna (zaroori)
+Supabase dashboard → Authentication → Sign In / Providers → **Phone** enable karo aur ek SMS provider jodo
+(Twilio, Twilio Verify, MessageBird, Vonage ya Textlocal). India me SMS bhejne ke liye DLT registration chahiye hota hai.
+Testing ke liye Phone settings me "test phone numbers" (fixed OTP) daal sakte ho.
+
 ## Phone pe kaise chalaye
 
 Camera aur install ke liye app **https** link pe hona chahiye. `www/` folder ko kisi bhi static host pe daal do

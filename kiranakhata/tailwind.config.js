@@ -1,6 +1,6 @@
 
 module.exports = {
-  content: ["./www/index.html", "./www/app.js"],
+  content: ["./www/index.html", "./www/app.js", "./www/cloud.js"],
   darkMode: 'class',
   plugins: [require('@tailwindcss/forms')],
   theme: {

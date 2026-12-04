@@ -9,6 +9,7 @@
     "serve": "npx --yes serve www -l 5173"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/forms": "^0.5.11",
     "@zxing/library": "^0.21.3",
     "qrcode-generator": "^1.4.4",
