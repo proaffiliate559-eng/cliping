@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>KiranaKhata</title>
+  <meta name="description" content="Kirana dukaan ke liye inventory, billing aur barcode scanner. Offline chalta hai.">
+  <meta name="theme-color" content="#973311">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="KiranaKhata">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Fira+Code:wght@500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div id="app" class="min-h-screen w-full max-w-[430px] mx-auto bg-light-surface flex flex-col pb-24">
+    <header id="topbar" class="sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant/40 px-page-margin py-gutter-md flex items-center justify-between gap-gutter-md" style="padding-top: max(12px, env(safe-area-inset-top));"></header>
+    <main id="view" class="px-page-margin pt-gutter-lg flex flex-col gap-section"></main>
+  </div>
+
+  <nav id="bottomnav" aria-label="Primary navigation" class="fixed bottom-0 left-0 right-0 max-w-[430px] mx-auto z-30 bg-light-surface-container-lowest border-t border-light-outline-variant/50 px-gutter-sm pt-gutter-sm grid grid-cols-4 gap-gutter-xs" style="padding-bottom: max(8px, env(safe-area-inset-bottom));"></nav>
+
+  <div id="sheet-root"></div>
+  <div id="toast" role="status" aria-live="polite" class="toast fixed left-1/2 bottom-24 z-[60] max-w-[360px] w-[calc(100%-32px)] px-gutter-lg py-gutter-md rounded bg-light-inverse-surface text-light-inverse-on-surface font-label text-label-lg shadow-sm pointer-events-none"></div>
+  <div id="print-area"></div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
