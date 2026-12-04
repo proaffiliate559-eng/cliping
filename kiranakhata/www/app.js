@@ -637,6 +637,10 @@ function viewScan() {
       <button type="submit" class="min-h-[48px] px-4 rounded bg-light-secondary-container text-light-on-secondary-container hover:opacity-90"><span class="font-label text-label-md">Find</span></button>
     </form>
 
+    <label class="inline-flex items-center justify-center gap-2 min-h-[48px] rounded bg-light-surface-container-lowest text-light-on-surface shadow-sm border border-light-outline-variant/50 cursor-pointer">
+      ${icon('photo_camera', 'text-title-lg text-light-primary')}<span class="font-label text-label-lg">Photo se Scan</span>
+      <input type="file" accept="image/*" capture="environment" data-input="scan-photo" class="sr-only"></label>
+
     <section id="scan-result" aria-live="polite"></section>`;
 }
 
@@ -659,7 +663,8 @@ function renderScanResult() {
   if (!p) {
     box.innerHTML = `<div class="flex flex-col gap-gutter-md">${auto}<div class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
       <div>${badge('Not in inventory', 'error')}
-        <h2 class="font-title text-title-lg text-light-on-surface mt-1.5">Naya item?</h2>
+        <h2 class="font-title text-title-lg text-light-on-surface mt-1.5">Barcode scan ho gaya ✓</h2>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Ye item abhi inventory me nahi hai. Ek baar naam aur rate daal do, agli baar seedha bill me judega.</p>
         <p class="font-mono text-mono-sm text-light-on-surface-variant">SKU ${esc(scan.code)}</p></div>
       <button type="button" data-act="add-product" data-code="${esc(scan.code)}" class="inline-flex items-center justify-center gap-2 min-h-[48px] rounded bg-light-primary text-light-on-primary">${icon('add_box')}<span class="font-label text-label-lg">Add New Item</span></button>
     </div>${cartLink}</div>`;
@@ -700,37 +705,46 @@ async function startCamera() {
   const off = $('#cam-off');
   if (off) { off.classList.add('hidden'); off.classList.remove('flex'); }
   if (!navigator.mediaDevices?.getUserMedia) {
-    showCamOff(location.protocol === 'https:' || location.hostname === 'localhost' ? 'Is browser me camera nahi chalta. Neeche barcode number type karo.' : 'Camera ke liye app ko https link se kholo. Abhi barcode type kar sakte ho.');
+    showCamOff(location.protocol === 'https:' || location.hostname === 'localhost' ? 'Is browser me live camera nahi chalta. "Photo se Scan" dabao ya barcode type karo.' : 'Camera ke liye app ko https link se kholo. Abhi barcode type kar sakte ho.');
     return;
   }
   try {
     camMsg('Camera chalu ho raha hai…');
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    } catch (e) {
+      if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw e;
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
     if (ui.route !== 'scan') { stream.getTracks().forEach((t) => t.stop()); return; }
     scan.stream = stream;
     scan.track = stream.getVideoTracks()[0];
+    await tuneCamera(scan.track);
     const video = $('#cam');
     video.srcObject = stream;
     await video.play().catch(() => {});
     await setupDecoder();
-    camMsg('Point camera at product barcode');
+    camMsg('Barcode ko laal line pe rakho, 15–20 cm door');
+    scan.ticks = 0;
     loopScan();
   } catch (err) {
     const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
-    showCamOff(denied ? 'Camera permission nahi mili. Browser settings me camera allow karo, ya barcode type karo.' : 'Camera nahi khul paya. Barcode number neeche type karo.');
+    showCamOff(denied ? 'Camera permission nahi mili. Chrome me address bar ke 🔒 pe tap karke Camera "Allow" karo, ya "Photo se Scan" use karo.' : 'Camera nahi khul paya. "Photo se Scan" dabao ya barcode number type karo.');
   }
 }
 
-async function setupDecoder() {
-  if (scan.detector || scan.zx) return;
-  const wanted = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'];
-  if ('BarcodeDetector' in window) {
-    try {
-      const formats = await window.BarcodeDetector.getSupportedFormats();
-      const use = wanted.filter((f) => formats.includes(f));
-      if (use.length) { scan.detector = new window.BarcodeDetector({ formats: use }); return; }
-    } catch { /* fall through to ZXing */ }
-  }
+// Phone cameras often start without continuous autofocus, which leaves close-up barcodes blurry.
+async function tuneCamera(track) {
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  const adv = {};
+  if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+  if (caps.zoom && caps.zoom.max >= 1.5 && caps.zoom.min <= 1) adv.zoom = Math.min(caps.zoom.max, 1.5);
+  if (Object.keys(adv).length) { try { await track.applyConstraints({ advanced: [adv] }); } catch { /* not supported */ } }
+}
+
+async function loadZXing() {
+  if (scan.zx) return;
   if (!window.ZXing) {
     await new Promise((res, rej) => {
       const s = document.createElement('script');
@@ -747,21 +761,41 @@ async function setupDecoder() {
   scan.canvas = document.createElement('canvas');
 }
 
-function zxDecode(video) {
+// Uses the phone's built-in detector when it has one, and always loads ZXing as a second engine:
+// on some Android phones the built-in detector exists but returns nothing.
+async function setupDecoder() {
+  const wanted = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'];
+  if (!scan.detector && 'BarcodeDetector' in window) {
+    try {
+      const formats = await window.BarcodeDetector.getSupportedFormats();
+      const use = wanted.filter((f) => formats.includes(f));
+      if (use.length) scan.detector = new window.BarcodeDetector({ formats: use });
+    } catch { /* fall back to ZXing */ }
+  }
+  try { await loadZXing(); } catch { /* built-in detector only */ }
+}
+
+function zxCanvas(c) {
   const Z = window.ZXing;
-  const vw = video.videoWidth, vh = video.videoHeight;
-  if (!vw || !vh) return null;
-  // Decode the centre band of the frame, where the reticle is.
-  const cw = Math.round(vw * 0.8), ch = Math.round(vh * 0.5);
-  const scale = Math.min(1, 800 / cw);
+  const src = new Z.HTMLCanvasElementLuminanceSource(c);
+  for (const Bin of [Z.HybridBinarizer, Z.GlobalHistogramBinarizer]) {
+    try { return scan.zx.decodeWithState(new Z.BinaryBitmap(new Bin(src))).getText(); }
+    catch { /* try next */ } finally { scan.zx.reset(); }
+  }
+  return null;
+}
+
+// crop: 'band' = middle strip where the red line is, 'full' = whole frame.
+function zxDecode(source, sw, sh, crop) {
+  if (!sw || !sh) return null;
+  const cw = crop === 'band' ? Math.round(sw * 0.9) : sw;
+  const ch = crop === 'band' ? Math.round(sh * 0.45) : sh;
+  const scale = Math.min(1, 1000 / cw);
   const c = scan.canvas;
   c.width = Math.round(cw * scale); c.height = Math.round(ch * scale);
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, c.width, c.height);
-  try {
-    const bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(c)));
-    return scan.zx.decodeWithState(bmp).getText();
-  } catch { return null; } finally { scan.zx.reset(); }
+  ctx.drawImage(source, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, c.width, c.height);
+  return zxCanvas(c);
 }
 
 function loopScan() {
@@ -771,14 +805,46 @@ function loopScan() {
     const video = $('#cam');
     let code = null;
     if (video && video.readyState >= 2) {
+      const t = (scan.ticks = (scan.ticks || 0) + 1);
       try {
-        if (scan.detector) { const r = await scan.detector.detect(video); code = r[0]?.rawValue || null; }
-        else if (scan.zx) code = zxDecode(video);
+        // Alternate engines and crops so a weak engine or bad crop never blocks scanning.
+        if (scan.detector && (t % 3 !== 0 || !scan.zx)) {
+          const r = await scan.detector.detect(video); code = r[0]?.rawValue || null;
+        } else if (scan.zx) {
+          code = zxDecode(video, video.videoWidth, video.videoHeight, t % 2 ? 'band' : 'full');
+        }
       } catch { /* keep scanning */ }
     }
     if (code) onCode(code, true);
     loopScan();
-  }, scan.detector ? 150 : 250);
+  }, 160);
+}
+
+// Fallback that works on every phone: take a normal photo with the camera app and read it.
+async function scanPhoto(file) {
+  camMsg('Photo padh raha hoon…');
+  try {
+    await setupDecoder();
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+    const big = document.createElement('canvas');
+    const s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    big.width = Math.round(img.naturalWidth * s); big.height = Math.round(img.naturalHeight * s);
+    big.getContext('2d').drawImage(img, 0, 0, big.width, big.height);
+    URL.revokeObjectURL(img.src);
+    let code = null;
+    if (scan.detector) { try { code = (await scan.detector.detect(big))[0]?.rawValue || null; } catch { /* next */ } }
+    if (!code && scan.zx) {
+      code = zxDecode(big, big.width, big.height, 'full') || zxDecode(big, big.width, big.height, 'band');
+      if (!code) { // barcode photographed sideways
+        const r = document.createElement('canvas'); r.width = big.height; r.height = big.width;
+        const rc = r.getContext('2d'); rc.translate(r.width, 0); rc.rotate(Math.PI / 2); rc.drawImage(big, 0, 0);
+        code = zxDecode(r, r.width, r.height, 'full');
+      }
+    }
+    if (code) onCode(code, false);
+    else { beep(false); toast('Barcode nahi padha gaya. Barcode ko frame me bada aur saaf rakh ke photo lo.', 3500); }
+  } catch { toast('Photo nahi khul payi'); }
+  camMsg(scan.stream ? 'Barcode ko laal line pe rakho, 15–20 cm door' : 'Point camera at product barcode');
 }
 
 function stopCamera() {
@@ -1235,6 +1301,7 @@ const inputs = {
   'bills-search': (el) => { ui.billsQuery = el.value; renderBillsParts(); },
   'bill-search': () => renderSuggest(),
   'auto-add': (el) => { state.autoAdd = el.checked; save(); },
+  'scan-photo': (el) => { const f = el.files && el.files[0]; if (f) scanPhoto(f); el.value = ''; },
   'import': (el) => {
     const f = el.files && el.files[0]; if (!f) return;
     const r = new FileReader();
