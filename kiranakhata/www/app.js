@@ -592,7 +592,7 @@ function viewSettings() {
       <h2 class="font-title text-title-md text-light-on-surface">Account &amp; Cloud</h2>
       <div class="flex items-center gap-gutter-md">
         <div class="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">${icon('person', 'text-title-lg', true)}</div>
-        <div class="min-w-0"><p class="font-title text-title-md tabular-nums">${esc(cloud.user?.phone ? '+' + cloud.user.phone : '')}</p>
+        <div class="min-w-0"><p class="font-title text-title-md tabular-nums">${esc(cloud.user?.user_metadata?.phone || (cloud.user?.phone ? '+' + cloud.user.phone : ''))}</p>
         <p class="font-body text-body-sm text-light-on-surface-variant">Isi number se doosre phone pe login karo, sab data mil jayega</p></div>
       </div>
       <div class="rounded bg-light-surface-container-low px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
@@ -1336,6 +1336,15 @@ const forms = {
     const s = $('#bill-search'); const q = s.value.trim(); if (!q) return;
     const p = findByBarcode(q) || (() => { const hits = state.products.filter((x) => x.name.toLowerCase().includes(q.toLowerCase())); return hits.length === 1 ? hits[0] : null; })();
     if (p) { addToCart(p); s.value = ''; renderSuggest(); toast(`${p.name} joda`); renderInvoiceParts(); renderNav(); }
+  },
+  'login-pin': (fd, form) => {
+    const L = cloud.login;
+    const ph = form.dataset.action === 'signup' ? L.phone : String(fd.get('phone') || '').replace(/\D/g, '').slice(-10);
+    const pin = String(fd.get('pin') || '');
+    if (!/^[6-9]\d{9}$/.test(ph)) { L.error = 'Sahi 10 ank ka mobile number daalo'; rerenderLogin(); return; }
+    if (!/^\d{4}$/.test(pin)) { L.error = '4 ank ka PIN daalo'; L.phone = ph; rerenderLogin(); return; }
+    if (form.dataset.action === 'signup' && fd.get('pin2') !== pin) { L.error = 'Dono PIN alag hain. Dobara daalo.'; rerenderLogin(); return; }
+    pinAuth(form.dataset.action, ph, pin);
   },
   'login-phone': (fd) => {
     const ph = String(fd.get('phone') || '').replace(/\D/g, '').slice(-10);

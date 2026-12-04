@@ -29,10 +29,23 @@ Bill banate hi stock apne aap kam ho jata hai.
 Supabase project: `kiranakhata` (ap-south-1). Tables: `stores`, `products`, `bills`, `catalog`.
 Har dukaan sirf apna data dekh sakti hai (Row Level Security). Catalog me likhna sirf `contribute_catalog()` se hota hai.
 
-### SMS OTP chalu karna (zaroori)
-Supabase dashboard → Authentication → Sign In / Providers → **Phone** enable karo aur ek SMS provider jodo
-(Twilio, Twilio Verify, MessageBird, Vonage ya Textlocal). India me SMS bhejne ke liye DLT registration chahiye hota hai.
-Testing ke liye Phone settings me "test phone numbers" (fixed OTP) daal sakte ho.
+### Abhi ka login: mobile number + 4 ank ka PIN
+SMS provider ke bina chalta hai. Supabase Edge Function `pin-auth` number + PIN check karta hai
+(5 galat PIN pe 15 minute lock). PIN kabhi phone pe save nahi hota.
+
+**PIN bhool gaye?** Supabase dashboard → SQL Editor me chalao:
+
+```sql
+select public.admin_reset_pin('9876543210');
+```
+
+Us number pe agla login jo bhi PIN daalega, wahi naya PIN ban jayega.
+
+### Baad me SMS OTP pe shift karna
+1. Supabase → Authentication → Sign In / Providers → **Phone** enable karo, SMS provider jodo
+   (Twilio Verify, Twilio, MessageBird, Vonage, Textlocal). India me DLT registration chahiye hota hai.
+2. `www/cloud.js` me `const AUTH_MODE = 'pin'` ko `'otp'` karo aur deploy karo.
+Purane PIN wale accounts me mobile number pehle se juda hai, isliye OTP se login karne pe wahi dukaan khulegi.
 
 ## Phone pe kaise chalaye
 

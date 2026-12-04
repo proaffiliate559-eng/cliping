@@ -4,6 +4,9 @@
 
 const SUPABASE_URL = 'https://ogjpelldfhewalxjttxi.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7myfpKVe3vaWI9r77o2k9Q_BgjaJH0c';
+// 'pin' = mobile number + 4-digit PIN (works without an SMS provider).
+// Switch to 'otp' once Phone login with an SMS provider is enabled in Supabase; accounts carry over.
+const AUTH_MODE = 'pin';
 
 const cloud = { sb: null, user: null, status: 'offline', syncing: false, again: false, timer: 0, lookups: new Map(), login: { step: 'phone', phone: '', busy: false, error: '', resendAt: 0 } };
 
@@ -86,7 +89,86 @@ function friendlyError(e) {
 }
 
 /* ----------------------------------------------------------------- login */
+const loginHead = () => `
+    <div class="flex flex-col items-center text-center gap-gutter-md pt-gutter-xl">
+      <div class="w-16 h-16 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center">${icon('storefront', 'text-headline-lg', true)}</div>
+      <h1 class="font-display text-display-lg-mobile text-light-on-surface">KiranaKhata</h1>
+      <p class="font-body text-body-md text-light-on-surface-variant">Stock, billing aur udhar. Sab data aapke account me safe.</p>
+    </div>`;
+
+const pinInput = (name, label, auto) => `
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-md text-light-on-surface-variant">${label}</span>
+        <input name="${name}" type="password" inputmode="numeric" autocomplete="${name === 'pin' ? 'current-password' : 'new-password'}" maxlength="4" pattern="[0-9]{4}" required ${auto ? 'autofocus' : ''} placeholder="••••"
+          class="w-full min-h-[56px] rounded bg-light-surface-container-lowest border border-light-outline-variant/60 px-gutter-md text-center font-mono text-[24px] tracking-[0.6em] focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+      </label>`;
+
+function viewLoginPin() {
+  const L = cloud.login;
+  const err = L.error ? `<p role="alert" class="rounded bg-light-error-container text-light-on-error-container px-gutter-md py-gutter-sm font-body text-body-md">${esc(L.error)}</p>` : '';
+  const noClient = !cloud.sb ? `<p class="rounded bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-md">Pehli baar login ke liye internet chahiye.</p>` : '';
+  if (L.step === 'new') {
+    return `${loginHead()}
+      <form data-form="login-pin" data-action="signup" class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+        <div><h2 class="font-title text-title-lg">Naya account banao</h2>
+        <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">+91 ${esc(L.phone)} pe abhi koi account nahi hai. Apna 4 ank ka PIN banao aur yaad rakho.</p></div>
+        ${err}
+        ${pinInput('pin', 'Naya PIN', true)}
+        ${pinInput('pin2', 'PIN dobara daalo', false)}
+        <button type="submit" ${L.busy ? 'disabled' : ''} class="min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg disabled:opacity-60">${L.busy ? 'Account ban raha hai…' : 'Account Banao'}</button>
+        <button type="button" data-act="login-change" class="font-label text-label-md text-light-primary min-h-[40px]">Number badlo</button>
+      </form>`;
+  }
+  return `${loginHead()}
+    <form data-form="login-pin" data-action="login" class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
+      <div><h2 class="font-title text-title-lg">Mobile number aur PIN se login</h2>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Pehli baar? Number aur naya PIN daalo, account ban jayega.</p></div>
+      ${noClient}${err}
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-md text-light-on-surface-variant">Mobile number</span>
+        <div class="flex items-center gap-gutter-sm min-h-[56px] rounded bg-light-surface-container-lowest border border-light-outline-variant/60 px-gutter-md focus-within:border-light-primary focus-within:ring-1 focus-within:ring-light-primary">
+          <span class="font-title text-title-md text-light-on-surface-variant">+91</span>
+          <input name="phone" type="tel" inputmode="numeric" autocomplete="username" maxlength="10" pattern="[6-9][0-9]{9}" required ${L.phone ? '' : 'autofocus'} value="${esc(L.phone)}" placeholder="98XXXXXXXX" aria-label="Mobile number"
+            class="w-full bg-transparent border-none p-0 font-title text-title-lg tabular-nums tracking-wider focus:ring-0">
+        </div>
+      </label>
+      ${pinInput('pin', '4 ank ka PIN', !!L.phone)}
+      <button type="submit" ${L.busy || !cloud.sb ? 'disabled' : ''} class="min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg disabled:opacity-60">${L.busy ? 'Login ho raha hai…' : 'Login'}</button>
+    </form>
+    <p class="font-body text-body-sm text-light-on-surface-variant text-center">PIN bhool gaye? App admin se PIN reset karwao.<br>Login ke baad app bina internet ke bhi chalta hai.</p>`;
+}
+
+async function pinAuth(action, phone, pin) {
+  const L = cloud.login;
+  L.busy = true; L.error = ''; L.phone = phone; rerenderLogin();
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/pin-auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY },
+      body: JSON.stringify({ action, phone, pin }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (j.error === 'no_account') { L.busy = false; L.step = 'new'; rerenderLogin(); return; }
+    if (j.error === 'exists') { L.busy = false; L.step = 'phone'; L.error = 'Is number pe pehle se account hai. Apna PIN daal ke login karo.'; rerenderLogin(); return; }
+    if (j.error === 'wrong_pin') throw new Error(`PIN galat hai. ${j.left} try aur baaki hain.`);
+    if (j.error === 'locked') throw new Error(`Bahut baar galat PIN. ${j.minutes} minute baad try karo.`);
+    if (!res.ok || !j.access_token) throw new Error(j.error === 'server' ? 'Server me dikkat hai, thodi der baad try karo.' : 'Login nahi ho paya, dobara try karo.');
+    const { data, error } = await cloud.sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
+    if (error) throw error;
+    cloud.user = data.user;
+    await attachStore();
+    L.busy = false; L.step = 'phone';
+    go(state.shop.name === 'My Kirana Store' ? '#/settings' : '#/home');
+    if (state.shop.name === 'My Kirana Store') setTimeout(() => toast('Swagat hai! Pehle apni dukaan ka naam aur UPI ID daalo.', 3500), 300);
+  } catch (e) {
+    L.busy = false;
+    L.error = /fetch|network/i.test(String(e && e.message)) ? 'Internet nahi hai. Net chalu karke dobara try karo.' : String((e && e.message) || e);
+    rerenderLogin();
+  }
+}
+
 function viewLogin() {
+  if (AUTH_MODE === 'pin') return viewLoginPin();
   const L = cloud.login;
   const err = L.error ? `<p role="alert" class="rounded bg-light-error-container text-light-on-error-container px-gutter-md py-gutter-sm font-body text-body-md">${esc(L.error)}</p>` : '';
   const noClient = !cloud.sb ? `<p class="rounded bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-md">Pehli baar login ke liye internet chahiye.</p>` : '';
