@@ -19,9 +19,9 @@ export default function ContactPage() {
     <>
       <PageHero eyebrow="Find us" title="Locations" intro="Come hungry. We're always open." />
 
-      <section id="locations" className="scroll-mt-24 py-12 md:py-20">
+      <section id="locations" className="scroll-mt-28 md:scroll-mt-36 py-12 md:py-20">
         <div className="container-x grid gap-6 lg:grid-cols-[400px_1fr] lg:gap-8">
-          <Reveal className="rounded-[24px] bg-beige p-6 shadow-soft md:p-8">
+          <Reveal className="rounded-[24px] bg-white p-6 shadow-soft md:p-8">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-success/15 px-3 py-1 text-xs font-bold uppercase tracking-wider text-success">
               <span className="size-2 rounded-full bg-success" /> Open now
             </span>
@@ -47,7 +47,7 @@ export default function ContactPage() {
               <Btn href={SITE.mapLink} external variant="secondary" className="sm:col-span-2 lg:col-span-1 xl:col-span-2"><Navigation className="size-4" /> Get directions</Btn>
             </div>
           </Reveal>
-          <Reveal delay={100} className="min-h-[320px] overflow-hidden rounded-[24px] bg-beige shadow-soft">
+          <Reveal delay={100} className="min-h-[320px] overflow-hidden rounded-[24px] bg-ivory shadow-soft">
             <iframe
               title="Map showing shawarma.in in Changaramkulam, Kerala"
               src={SITE.mapEmbed}
@@ -60,7 +60,7 @@ export default function ContactPage() {
         </div>
       </section>
 
-      <section id="contact-form" className="scroll-mt-24 bg-beige py-12 md:py-20">
+      <section id="contact-form" className="scroll-mt-28 md:scroll-mt-36 bg-beige py-12 md:py-20">
         <div className="container-x grid gap-10 md:grid-cols-2 md:gap-16">
           <Reveal>
             <p className="eyebrow">Contact</p>

@@ -5,12 +5,13 @@ import { useCart } from "@/lib/cart";
 import { COMBO } from "@/lib/menu";
 import { Btn } from "./ui";
 
-export function ComboButton({ className = "", variant = "white" }: { className?: string; variant?: "white" | "primary" }) {
+/** Adds the combo to the cart and goes straight to checkout. */
+export function ComboButton({ className = "", label = "Grab the Deal" }: { className?: string; label?: string }) {
   const cart = useCart();
   const router = useRouter();
   return (
-    <Btn variant={variant} arrow size="lg" className={className} onClick={() => { cart.add(COMBO.id); router.push("/order"); }}>
-      Order Now
+    <Btn className={className} onClick={() => { cart.add(COMBO.id); router.push("/order"); }}>
+      {label}
     </Btn>
   );
 }

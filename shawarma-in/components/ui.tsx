@@ -4,7 +4,7 @@ import type { Tag } from "@/lib/menu";
 
 type BtnProps = {
   href?: string;
-  variant?: "primary" | "secondary" | "white" | "ghost-light" | "dark";
+  variant?: "primary" | "outline" | "secondary" | "white" | "ghost-light" | "dark";
   size?: "sm" | "md" | "lg";
   arrow?: boolean;
   className?: string;
@@ -12,21 +12,23 @@ type BtnProps = {
   external?: boolean;
 } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "className" | "children">;
 
+// Figma: Button/Primary (orange pill), Button/Outline (1.5px charcoal border), Button/Light, Button/Dark.
 const VARIANTS = {
-  primary: "bg-orange text-white shadow-orange hover:bg-orange-dark",
-  secondary: "border-2 border-orange text-orange hover:bg-orange hover:text-white",
-  white: "bg-white text-orange shadow-soft hover:bg-beige",
-  "ghost-light": "border-2 border-white/70 text-white hover:bg-white hover:text-charcoal",
+  primary: "bg-orange text-white hover:bg-orange-dark",
+  outline: "border-[1.5px] border-charcoal text-charcoal hover:bg-charcoal hover:text-white",
+  secondary: "border-[1.5px] border-charcoal text-charcoal hover:bg-charcoal hover:text-white",
+  white: "bg-white text-orange hover:bg-beige",
+  "ghost-light": "border-[1.5px] border-white text-white hover:bg-white hover:text-charcoal",
   dark: "bg-charcoal text-white hover:bg-black",
 };
 const SIZES = {
-  sm: "h-10 px-4 text-sm gap-1.5",
-  md: "h-12 px-6 text-[15px] gap-2",
-  lg: "h-14 px-7 text-base gap-2",
+  sm: "h-10 px-5 text-sm gap-1.5",
+  md: "h-[52px] px-7 text-base gap-2",
+  lg: "h-[52px] px-7 text-base gap-2",
 };
 
 export function Btn({ href, variant = "primary", size = "md", arrow, className = "", children, external, ...rest }: BtnProps) {
-  const cls = `group inline-flex shrink-0 items-center justify-center rounded-full font-semibold transition duration-200 hover:-translate-y-0.5 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${className}`;
+  const cls = `group inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full font-bold transition duration-200 hover:-translate-y-0.5 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${className}`;
   const inner = (
     <>
       {children}
@@ -43,18 +45,19 @@ export function Btn({ href, variant = "primary", size = "md", arrow, className =
   return <button className={cls} {...rest}>{inner}</button>;
 }
 
-const TAG_STYLE: Record<Tag, string> = {
-  Bestseller: "bg-highlight text-charcoal",
-  Spicy: "bg-orange text-white",
-  New: "bg-highlight text-charcoal",
-  Veg: "bg-success text-white",
-};
-
+/** Figma tag: yellow pill, brown bold 12px. */
 export function TagChip({ tag, className = "" }: { tag: Tag; className?: string }) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider ${TAG_STYLE[tag]} ${className}`}>
+    <span className={`inline-flex items-center rounded-full bg-highlight px-2.5 py-1 text-xs font-bold text-brown ${className}`}>
       {tag}
     </span>
+  );
+}
+
+/** Veg / non-veg square marker (Figma Veg/Non-veg). */
+export function VegMark({ veg, className = "" }: { veg: boolean; className?: string }) {
+  return (
+    <img src={veg ? "/figma/veg.svg" : "/figma/nonveg.svg"} width={14} height={14} alt={veg ? "Veg" : "Non-veg"} className={`size-3.5 shrink-0 ${className}`} />
   );
 }
 
@@ -62,29 +65,33 @@ export function SectionHeading({
   eyebrow, title, intro, align = "center", className = "", dark,
 }: { eyebrow?: string; title: React.ReactNode; intro?: string; align?: "center" | "left"; className?: string; dark?: boolean }) {
   return (
-    <div className={`${align === "center" ? "mx-auto text-center" : ""} max-w-2xl ${className}`}>
-      {eyebrow && <p className="eyebrow mb-3">{eyebrow}</p>}
+    <div className={`${align === "center" ? "mx-auto text-center" : ""} max-w-3xl ${className}`}>
+      {eyebrow && <p className={`eyebrow mb-3 ${dark ? "!text-white" : ""}`}>{eyebrow}</p>}
       <h2 className={`h2 ${dark ? "text-white" : ""}`}>{title}</h2>
-      {intro && <p className={`mt-3 ${dark ? "text-white/70" : "text-charcoal/70"}`}>{intro}</p>}
+      {intro && <p className={`mx-auto mt-3 max-w-[640px] text-base leading-normal md:text-lg ${dark ? "text-white/80" : "text-muted"}`}>{intro}</p>}
     </div>
   );
 }
 
+/** Inner-page hero in the Figma style: cream, location-style chip, big ExtraBold headline. */
 export function PageHero({ eyebrow, title, intro }: { eyebrow: string; title: string; intro?: string }) {
   return (
-    <section className="relative overflow-hidden bg-beige">
-      <Swoosh className="-right-10 -top-16 w-64 md:-right-6 md:w-[26rem]" />
-      <ConeMark className="right-[30%] top-1/2 hidden h-56 -translate-y-1/2 text-orange/[0.06] md:block" />
-      <div className="container-x relative py-12 md:py-20">
-        <p className="eyebrow mb-3">{eyebrow}</p>
-        <h1 className="h1 relative inline-block uppercase text-orange">
-          {title}
-          <Burst className="absolute -right-9 -top-3 w-7 md:-right-12 md:w-10" />
-        </h1>
-        {intro && <p className="mt-3 max-w-xl text-charcoal/75 md:text-lg">{intro}</p>}
+    <section className="border-b border-ivory bg-cream">
+      <div className="container-x py-10 md:py-16">
+        <Chip>{eyebrow}</Chip>
+        <h1 className="h1 mt-5 !text-[clamp(2.25rem,1.4rem+2.8vw,3.75rem)]">{title}</h1>
+        {intro && <p className="mt-4 max-w-xl text-base leading-[1.55] text-muted md:text-[19px]">{intro}</p>}
       </div>
-      <Checker />
     </section>
+  );
+}
+
+/** Orange-tint pill used for the hero location chip. */
+export function Chip({ children, icon, className = "" }: { children: React.ReactNode; icon?: React.ReactNode; className?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full bg-orange/10 py-1.5 pl-3 pr-3.5 text-xs font-semibold text-orange md:gap-2 md:py-2 md:pl-3.5 md:pr-4 md:text-sm ${className}`}>
+      {icon}{children}
+    </span>
   );
 }
 

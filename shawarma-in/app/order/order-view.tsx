@@ -56,7 +56,7 @@ export function OrderView() {
   if (sent) {
     return (
       <div className="container-x py-14 md:py-20">
-        <div className="mx-auto max-w-lg rounded-[24px] bg-beige p-8 text-center shadow-soft md:p-12">
+        <div className="mx-auto max-w-lg rounded-[24px] bg-white p-8 text-center shadow-soft md:p-12">
           <CheckCircle2 className="mx-auto size-16 text-success" strokeWidth={1.6} />
           <h2 className="h2 mt-4">Almost there!</h2>
           <p className="mt-2 text-charcoal/75">We&apos;ve opened WhatsApp with your order. Tap <strong>Send</strong> to confirm and we&apos;ll reply with your order time.</p>
@@ -74,7 +74,7 @@ export function OrderView() {
   if (cart.count === 0) {
     return (
       <div className="container-x py-14 md:py-20">
-        <div className="mx-auto max-w-lg rounded-[24px] bg-beige p-8 text-center shadow-soft md:p-12">
+        <div className="mx-auto max-w-lg rounded-[24px] bg-white p-8 text-center shadow-soft md:p-12">
           <div className="mx-auto grid size-20 place-items-center rounded-full bg-orange/10 text-orange"><ShoppingBag className="size-9" /></div>
           <h2 className="h2 mt-5">Your cart is empty</h2>
           <p className="mt-2 text-charcoal/70">Freshly carved shawarma is just a few taps away.</p>
@@ -90,7 +90,7 @@ export function OrderView() {
       <div className="grid gap-8 lg:grid-cols-[1fr_420px] lg:gap-12">
         {/* Cart summary (first on mobile, right column on desktop) */}
         <aside className="lg:order-2">
-          <div className="rounded-[24px] bg-beige p-5 shadow-soft md:p-7 lg:sticky lg:top-28">
+          <div className="rounded-[24px] bg-white p-5 shadow-soft md:p-7 lg:sticky lg:top-36">
             <h2 className="text-xl font-semibold">Cart summary</h2>
             <ul className="mt-5 divide-y divide-charcoal/10">
               {cart.lines.map(({ item, qty }) => (

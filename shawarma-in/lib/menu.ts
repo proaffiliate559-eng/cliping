@@ -29,10 +29,10 @@ export const CATEGORIES: { id: CategoryId; label: string; blurb: string }[] = [
 
 export const MENU: MenuItem[] = [
   // SHAWARMA
-  { id: "classic", image: "/images/wrap-classic.jpg", name: "The Classic Shawarma", price: 89, category: "shawarma", tags: ["Bestseller"],
+  { id: "classic", image: "/figma/menu-chicken-classic.jpg", name: "The Classic Shawarma", price: 89, category: "shawarma", tags: ["Bestseller"],
     description: "Juicy chicken, melted cheese, crisp lettuce, tomato, onions, and signature sauce.",
     art: { kind: "wrap", variant: "classic" } },
-  { id: "spicy", image: "/images/wrap-spicy.jpg", name: "Spicy Special Shawarma", price: 109, category: "shawarma", tags: ["Spicy"],
+  { id: "spicy", image: "/figma/menu-peri-peri.jpg", name: "Spicy Special Shawarma", price: 109, category: "shawarma", tags: ["Spicy"],
     description: "Spicy chicken, jalapeños, slaw, spicy mayo.",
     art: { kind: "wrap", variant: "spicy" } },
   { id: "bbq", image: "/images/wrap-bbq.jpg", name: "BBQ Shawarma", price: 119, category: "shawarma", tags: ["New"],
@@ -49,7 +49,7 @@ export const MENU: MenuItem[] = [
     description: "Beef fries, fried egg, hash brown, cheddar, spicy mayo.",
     art: { kind: "fries", variant: "sunrise" } },
   // SIDES & EXTRAS
-  { id: "loaded-fries", name: "Loaded Fries", price: 119, category: "sides",
+  { id: "loaded-fries", image: "/figma/menu-loaded-fries.jpg", tags: ["New"], name: "Loaded Fries", price: 119, category: "sides",
     description: "Cheese sauce, bacon bits, spring onion.",
     art: { kind: "fries", variant: "loaded" } },
   { id: "sweet-potato-fries", name: "Sweet Potato Fries", price: 79, category: "sides", tags: ["Veg"],
@@ -80,19 +80,22 @@ export const MENU: MenuItem[] = [
 ];
 
 /** Combo shown in the offers banner. Price is a placeholder: set the real deal here. */
-export const COMBO_PARTS = ["classic", "onion-rings", "mint-mojito"];
+export const COMBO_PARTS = ["classic", "classic", "loaded-fries", "mint-mojito"];
 export const COMBO: MenuItem = {
   id: "combo",
-  name: "Shawarma Combo",
-  price: 169,
+  name: "Combo Deal",
+  price: 349,
   category: "combo",
-  description: "The Classic Shawarma + Onion Rings + Mint Mojito.",
+  description: "2 Classic Shawarma + Loaded Fries + Mint Mojito.",
   art: { kind: "wrap", variant: "classic" },
-  image: "/images/wrap-packaging.jpg",
+  image: "/figma/offer.jpg",
 };
+/** Short headline for the combo banner. */
+export const COMBO_HEADLINE = "2 Rolls + Fries + Drink";
 
 export const ALL_ITEMS = [...MENU, COMBO];
 export const findItem = (id: string) => ALL_ITEMS.find((i) => i.id === id);
+export const isVeg = (i: MenuItem) => i.category === "drinks" || !!i.tags?.includes("Veg");
 export const comboRegular = COMBO_PARTS.reduce((s, id) => s + (findItem(id)?.price ?? 0), 0);
 
 /** Home page bestseller cards: display names from the brief, linked to menu items. */

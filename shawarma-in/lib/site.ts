@@ -22,6 +22,10 @@ export const SITE = {
   zomatoUrl: "https://www.zomato.com/",
   appStoreUrl: "#",
   playStoreUrl: "#",
+  // Promo bar (top of every page). Set promoCode to "" to hide the bar.
+  promoText: "Flat 20% off on your first order — use code",
+  promoTextShort: "20% off first order ·",
+  promoCode: "SHAWARMA20",
 };
 
 export const waLink = (text?: string) =>
@@ -32,8 +36,9 @@ export const telLink = `tel:${SITE.phone}`;
 export const NAV = [
   { href: "/", label: "Home" },
   { href: "/menu", label: "Menu" },
-  { href: "/about", label: "About" },
+  { href: "/#offers", label: "Offers" },
   { href: "/contact#locations", label: "Locations" },
+  { href: "/about", label: "About" },
   { href: "/contact#contact-form", label: "Contact" },
 ];
 

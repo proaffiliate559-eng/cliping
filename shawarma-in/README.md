@@ -40,6 +40,10 @@ npm run export          # builds plain HTML/CSS/JS into out/
 ## Logo & photos (from the brand book)
 Logo files in `public/` are vector traces of the brand-book logo: `logo.svg` (stacked, orange),
 `logo-white.svg`, `logo-charcoal.svg`, `logo-horizontal(-white).svg`, `logo-icon(-white).svg`; favicon `app/icon.svg`.
+UI follows the Figma file "Shawarma.in — Website UI" (desktop 1440 + mobile 390). Figma assets
+(logo, hero, menu and combo photos, veg marks) are in `public/figma/`. Promo bar text and code live in
+`lib/site.ts` (`promoCode: ""` hides it); the combo deal is `COMBO` in `lib/menu.ts`.
+
 Photos in `public/images/` are cropped from the brand book (web resolution). Swap in original high-res
 files with the same names when available.
 

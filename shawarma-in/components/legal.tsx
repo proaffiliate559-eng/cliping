@@ -6,7 +6,7 @@ export function LegalPage({ title, sections }: { title: string; sections: { h: s
     <>
       <PageHero eyebrow="Legal" title={title} intro="Last updated: 1 January 2026" />
       <div className="container-x py-12 md:py-16">
-        <article className="mx-auto max-w-3xl rounded-[24px] bg-beige p-6 shadow-soft md:p-10">
+        <article className="mx-auto max-w-3xl rounded-[24px] bg-white p-6 shadow-soft md:p-10">
           <p className="rounded-2xl bg-highlight/20 p-4 text-sm text-charcoal/80">
             This is placeholder text. Please have it reviewed by a legal professional before publishing.
           </p>

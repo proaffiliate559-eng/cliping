@@ -1,73 +1,97 @@
 import Link from "next/link";
-import { Clock, MapPin, Phone } from "lucide-react";
-import { LEGAL, NAV, SITE, telLink, waLink } from "@/lib/site";
-import { FacebookIcon, InstagramIcon, WhatsAppIcon, YoutubeIcon } from "./icons";
-import { Blob } from "./ui";
+import { MapPin, Phone } from "lucide-react";
+import { LEGAL, SITE, telLink, waLink } from "@/lib/site";
+import { InstagramIcon } from "./icons";
+
+const EXPLORE = [
+  { href: "/menu", label: "Menu" },
+  { href: "/#offers", label: "Offers" },
+  { href: "/contact#locations", label: "Locations" },
+  { href: "/about", label: "About us" },
+];
+const HELP = [
+  { href: waLink("Hi shawarma.in! I'd like to track my order."), label: "Track order", external: true },
+  { href: "/order", label: "Order online" },
+  { href: "/contact#contact-form", label: "Contact" },
+  { href: waLink("Hi shawarma.in! I'm interested in a franchise."), label: "Franchise", external: true },
+];
+const LEGAL_SHORT = ["Privacy policy", "Terms of use", "Refund policy"];
+
+function FLink({ href, label, external, className }: { href: string; label: string; external?: boolean; className: string }) {
+  return external ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>{label}</a>
+  ) : (
+    <Link href={href} className={className}>{label}</Link>
+  );
+}
 
 export function Footer() {
   const socials = [
-    { href: SITE.instagramUrl, label: "Instagram", Icon: InstagramIcon },
-    { href: waLink(), label: "WhatsApp", Icon: WhatsAppIcon },
-    { href: SITE.facebookUrl, label: "Facebook", Icon: FacebookIcon },
-    { href: SITE.youtubeUrl, label: "YouTube", Icon: YoutubeIcon },
+    { href: SITE.instagramUrl, label: "Instagram", Icon: InstagramIcon, external: true },
+    { href: telLink, label: "Call us", Icon: Phone, external: false },
+    { href: SITE.mapLink, label: "Directions", Icon: MapPin, external: true },
   ];
+  const cols = [
+    { title: "Explore", links: EXPLORE },
+    { title: "Help", links: HELP },
+    { title: "Legal", links: LEGAL.map((l, i) => ({ ...l, label: LEGAL_SHORT[i] ?? l.label })) },
+  ];
+  const link = "text-[15px] text-ui-grey transition hover:text-orange";
+
   return (
-    <footer className="relative overflow-hidden bg-charcoal text-white">
-      <Blob className="-right-32 -top-40 size-96 text-orange/10" />
-      <div className="container-x relative grid gap-10 py-14 md:grid-cols-12 md:py-20">
-        <div className="md:col-span-4">
-          <Link href="/" className="inline-block p-2 -m-2" aria-label="shawarma.in home">
-            <img src="/logo.svg" alt="shawarma.in" width={142} height={100} className="h-24 w-auto" />
-          </Link>
-          <p className="eyebrow mt-6 flex items-center gap-3"><span className="h-px w-6 bg-orange" />{SITE.tagline}<span className="h-px w-6 bg-orange" /></p>
-          <p className="mt-2 text-2xl font-semibold">{SITE.brandLine}</p>
-          <div className="mt-6 flex gap-3">
-            {socials.map(({ href, label, Icon }) => (
-              <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={label}
-                className="grid size-11 place-items-center rounded-full border border-white/15 text-white/80 transition hover:-translate-y-0.5 hover:border-orange hover:bg-orange hover:text-white">
-                <Icon />
-              </a>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-8 md:col-span-4">
-          <div>
-            <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-ui-grey">Explore</h3>
-            <ul className="mt-4 space-y-3">
-              {[...NAV, { href: "/order", label: "Order Online" }].map((n) => (
-                <li key={n.href}><Link href={n.href} className="text-white/80 transition hover:text-orange">{n.label}</Link></li>
+    <footer className="bg-charcoal text-white">
+      {/* Desktop / tablet (Figma desktop footer) */}
+      <div className="container-x hidden pb-8 pt-[72px] md:block">
+        <div className="flex gap-16">
+          <div className="flex-1">
+            <Link href="/" aria-label="shawarma.in home" className="inline-block">
+              <img src="/figma/logo-orange.svg" alt="shawarma.in" width={150} height={107} className="h-[107px] w-auto" />
+            </Link>
+            <p className="mt-5 max-w-[280px] leading-normal text-ui-grey">Authentic shawarma, made fresh every day.</p>
+            <div className="mt-5 flex gap-3">
+              {socials.map(({ href, label, Icon, external }) => (
+                <a key={label} href={href} aria-label={label} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                  className="grid size-[38px] place-items-center rounded-full bg-white/[0.08] text-white transition hover:bg-orange">
+                  <Icon className="size-[18px]" />
+                </a>
               ))}
-            </ul>
+            </div>
           </div>
-          <div>
-            <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-ui-grey">Legal</h3>
-            <ul className="mt-4 space-y-3">
-              {LEGAL.map((n) => (
-                <li key={n.href}><Link href={n.href} className="text-white/80 transition hover:text-orange">{n.label}</Link></li>
-              ))}
-            </ul>
-          </div>
+          {cols.map((c) => (
+            <div key={c.title} className="w-[180px] max-lg:w-auto">
+              <h3 className="font-bold">{c.title}</h3>
+              <ul className="mt-3.5 space-y-3.5">
+                {c.links.map((l) => (
+                  <li key={l.label}><FLink {...l} className={link} /></li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
-
-        <div className="md:col-span-4">
-          <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-ui-grey">Visit & Contact</h3>
-          <ul className="mt-4 space-y-4 text-white/80">
-            <li className="flex gap-3"><MapPin className="mt-0.5 size-5 shrink-0 text-orange" /><a href={SITE.mapLink} target="_blank" rel="noopener noreferrer" className="hover:text-orange">{SITE.address}</a></li>
-            <li className="flex gap-3"><Phone className="mt-0.5 size-5 shrink-0 text-orange" /><a href={telLink} className="hover:text-orange">{SITE.phoneDisplay}</a></li>
-            <li className="flex gap-3"><Clock className="mt-0.5 size-5 shrink-0 text-orange" />{SITE.hours}</li>
-            <li className="flex gap-3"><InstagramIcon className="mt-0.5 size-5 shrink-0 text-orange" /><a href={SITE.instagramUrl} target="_blank" rel="noopener noreferrer" className="hover:text-orange">{SITE.instagramHandle}</a></li>
-          </ul>
+        <div className="mt-12 h-px bg-white/[0.12]" />
+        <div className="mt-12 flex justify-between text-sm">
+          <p className="text-ui-grey">© 2026 Shawarma.in · All rights reserved</p>
+          <p className="font-semibold text-orange">{SITE.brandLine}</p>
         </div>
       </div>
-      <div className="relative border-t border-white/10">
-        <div className="container-x flex flex-col gap-2 py-6 text-sm text-white/50 md:flex-row md:items-center md:justify-between">
-          <p>© 2026 shawarma.in. All rights reserved.</p>
-          <p>Freshly carved in Changaramkulam, Kerala.</p>
-        </div>
+
+      {/* Mobile (Figma mobile footer); bottom padding leaves room for the bottom nav */}
+      <div className="flex flex-col items-center gap-5 px-5 pb-[120px] pt-10 text-center md:hidden">
+        <Link href="/" aria-label="shawarma.in home">
+          <img src="/figma/logo-orange.svg" alt="shawarma.in" width={120} height={86} className="h-[86px] w-auto" />
+        </Link>
+        <p className="text-sm font-medium text-ui-grey">Changaramkulam · {SITE.hours}</p>
+        <nav className="flex flex-wrap justify-center gap-5 text-sm font-semibold" aria-label="Footer">
+          <Link href="/menu">Menu</Link>
+          <Link href="/#offers">Offers</Link>
+          <Link href="/about">About</Link>
+          <Link href="/contact#contact-form">Contact</Link>
+        </nav>
+        <nav className="flex flex-wrap justify-center gap-4 text-xs text-ui-grey" aria-label="Legal">
+          {LEGAL.map((l, i) => <Link key={l.href} href={l.href}>{LEGAL_SHORT[i]}</Link>)}
+        </nav>
+        <p className="text-xs text-ui-grey">© 2026 Shawarma.in</p>
       </div>
-      {/* room for the sticky mobile order bar */}
-      <div className="h-24 md:hidden" aria-hidden />
     </footer>
   );
 }

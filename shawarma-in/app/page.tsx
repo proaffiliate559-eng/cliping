@@ -1,130 +1,89 @@
-import Link from "next/link";
-import { ArrowRight, Bike, Clock, Droplets, Flame, MapPin, Quote } from "lucide-react";
-import { Blob, Btn, Burst, Checker, ConeMark, SectionHeading, Stars, Swoosh, TagChip } from "@/components/ui";
+import { Bike, Clock, Flame, Leaf, MapPin, Phone, Smartphone, Star } from "lucide-react";
+import { Btn, Chip, SectionHeading } from "@/components/ui";
 import { Reveal } from "@/components/reveal";
-import { FoodImage } from "@/components/food-art";
-import { AddButton } from "@/components/add-button";
 import { ComboButton } from "@/components/combo-button";
-import { AppleIcon, InstagramIcon, PlayIcon } from "@/components/icons";
-import { BESTSELLERS, COMBO, COMBO_PARTS, MENU, comboRegular, findItem } from "@/lib/menu";
-import { SITE, inr } from "@/lib/site";
+import { COMBO, COMBO_HEADLINE, MENU, comboRegular, findItem } from "@/lib/menu";
+import { SITE, inr, telLink } from "@/lib/site";
+import { HomeMenu } from "./home-menu";
 
 export default function Home() {
   return (
     <>
       <Hero />
-      <Bestsellers />
+      <HomeMenu />
       <WhyUs />
       <Offer />
-      <Drinks />
-      <Reviews />
       <AppDownload />
-      <Instagram />
+      <Reviews />
+      <VisitUs />
     </>
   );
 }
 
 function Hero() {
+  const classic = findItem("classic")!;
+  const from = Math.min(...MENU.filter((m) => m.category === "shawarma").map((m) => m.price));
+  const stats = [
+    { value: inr(from), label: "Starting price", star: false },
+    { value: "30 min", label: "Fast delivery", star: false },
+    { value: "24/7", label: "Always open", star: false },
+  ];
   return (
-    <section className="relative overflow-hidden bg-charcoal text-white">
-      {/* Photo: right side on desktop, faded into charcoal so the headline stays readable */}
-      <div className="absolute inset-y-0 right-0 hidden w-[62%] md:block" aria-hidden>
-        <img src="/images/hero.jpg" alt="" className="h-full w-full object-cover object-[40%_50%]" />
-        <div className="absolute inset-0 bg-gradient-to-r from-charcoal via-charcoal/40 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-charcoal/80 to-transparent" />
-      </div>
-      <ConeMark className="-left-6 top-10 hidden h-[420px] text-white/[0.04] md:block" />
+    <section className="overflow-hidden bg-cream">
+      <div className="container-x flex flex-col gap-5 pb-10 pt-7 md:flex-row-reverse md:items-center md:gap-16 md:pb-24 md:pt-[72px]">
+        {/* Visual: Figma "Hero Visual" (orange disc + ring + round photo + floating cards) */}
+        <div className="relative mx-auto aspect-square w-full max-w-[300px] shrink-0 md:max-w-[560px] md:basis-[44%] lg:basis-[560px]">
+          <img src="/figma/orange-disc.svg" alt="" aria-hidden width={520} height={520} className="absolute left-0 top-0 size-full md:left-[3.57%] md:top-[3.57%] md:size-[92.86%]" />
+          <img src="/figma/ring.webp" alt="" aria-hidden width={560} height={560} className="absolute inset-0 hidden size-full md:block" />
+          <picture>
+            <source media="(min-width: 768px)" srcSet="/figma/hero.webp" />
+            <img src="/figma/hero-mobile.webp" alt="Classic chicken shawarma wrap, sliced open" width={460} height={460}
+              className="absolute left-[6%] top-[6%] size-[88%] rounded-full md:left-[8.93%] md:top-[8.93%] md:size-[82.14%]" fetchPriority="high" />
+          </picture>
+          {/* Float — Bestseller (desktop) */}
+          <div className="absolute -left-10 top-[67.8%] hidden items-center gap-3 rounded-[18px] bg-white py-3 pl-3.5 pr-[18px] shadow-lift md:flex">
+            <span className="grid size-10 place-items-center rounded-xl bg-orange/15 text-orange"><Flame className="size-5" /></span>
+            <span className="leading-tight">
+              <span className="block text-[15px] font-bold">{classic.name.replace(/^The /, "")}</span>
+              <span className="text-[13px] font-medium text-muted">Bestseller · {inr(classic.price)}</span>
+            </span>
+          </div>
+          {/* Float — Delivery */}
+          <div className="absolute left-[58%] top-[86%] flex items-center gap-2 rounded-[14px] bg-white py-2 pl-3 pr-3.5 shadow-lift md:left-[64%] md:right-auto md:top-[10.7%] md:gap-3 md:rounded-[18px] md:py-3 md:pl-3.5 md:pr-[18px]">
+            <span className="text-success md:grid md:size-10 md:place-items-center md:rounded-xl md:bg-success/15"><Bike className="size-[18px] md:size-5" /></span>
+            <span className="whitespace-nowrap text-[13px] font-bold md:hidden">30 min delivery</span>
+            <span className="hidden leading-tight md:block">
+              <span className="block text-[15px] font-bold">30 min</span>
+              <span className="text-[13px] font-medium text-muted">Hot delivery</span>
+            </span>
+          </div>
+        </div>
 
-      <div className="container-x relative grid items-center pb-12 pt-8 md:min-h-[600px] md:grid-cols-[1.05fr_1fr] md:py-20 lg:min-h-[660px]">
-        <div>
-          <p className="eyebrow mb-4 flex items-center gap-3 text-highlight">
-            <span className="h-px w-8 bg-highlight" />{SITE.tagline}
+        {/* Copy */}
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-5 md:gap-7">
+          <Chip icon={<MapPin className="size-3.5 md:size-4" />}>
+            <span className="md:hidden">Changaramkulam</span>
+            <span className="hidden md:inline">{SITE.tagline} · Changaramkulam</span>
+          </Chip>
+          <h1 className="h1">Good Food.<br /><span className="text-orange">Good Mood.</span></h1>
+          <p className="max-w-[540px] text-base leading-[1.55] text-muted md:text-[19px]">
+            <span className="md:hidden">Slow-roasted, wrapped fresh and loaded with our signature garlic toum.</span>
+            <span className="hidden md:inline">Slow-roasted on the spit, wrapped fresh and loaded with our signature garlic toum. Order online and get it hot at your door in 30 minutes.</span>
           </p>
-          {/* Mobile headline */}
-          <h1 className="h1 relative uppercase italic md:hidden">
-            <Burst className="absolute -left-1 -top-7 w-7 -scale-x-100" />
-            Your shawarma fix <span className="text-orange">starts here.</span>
-          </h1>
-          {/* Desktop headline */}
-          <h1 className="h1 relative hidden uppercase italic md:block">
-            <Burst className="absolute -left-10 -top-6 w-9 -scale-x-100" />
-            Real Shawarma.<br /><span className="text-orange">Real Flavour.</span>
-          </h1>
-          <p className="mt-4 max-w-md text-base text-white/80 md:mt-6 md:text-lg">Freshly carved. Boldly seasoned. Made for you.</p>
-
-          {/* Mobile photo */}
-          <div className="relative mt-6 overflow-hidden rounded-[24px] md:hidden">
-            <img src="/images/hero.jpg" alt="Classic shawarma wrap with shawarma.in packaging" className="aspect-[4/3] w-full object-cover object-[42%_50%]" />
-            <div className="absolute bottom-3 left-3 rounded-2xl bg-white px-3 py-2 text-charcoal shadow-lift">
-              <p className="text-[11px] font-medium text-charcoal/60">The Classic</p>
-              <p className="text-lg font-bold leading-none text-orange">{inr(findItem("classic")!.price)}</p>
-            </div>
+          <div className="flex w-full gap-3 md:w-auto md:gap-4">
+            <Btn href="/menu" className="flex-1 md:flex-none">Order Now</Btn>
+            <Btn href="/menu" variant="outline" className="flex-1 md:flex-none"><span className="md:hidden">Menu</span><span className="hidden md:inline">Explore Menu</span></Btn>
           </div>
-
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row md:mt-9">
-            <Btn href="/menu" arrow size="lg">Explore Menu</Btn>
-            <Btn href="/order" variant="ghost-light" size="lg">Order Now</Btn>
-          </div>
-          <div className="mt-8 flex items-center gap-6 text-sm text-white/70 md:mt-12">
-            <div className="flex items-center gap-2">
-              <MapPin className="size-5 text-orange" />
-              <span><strong className="text-white">Changaramkulam</strong>, Kerala</span>
-            </div>
-            <span className="h-5 w-px bg-white/20" />
-            <div className="flex items-center gap-2">
-              <Clock className="size-5 text-orange" />
-              <span><strong className="text-white">{SITE.hours}</strong></span>
-            </div>
-          </div>
-        </div>
-        <div className="relative hidden h-full md:block">
-          <div className="absolute bottom-6 right-0 rounded-2xl bg-white px-4 py-3 text-charcoal shadow-lift lg:bottom-10">
-            <p className="text-xs font-medium text-charcoal/60">The Classic</p>
-            <p className="text-xl font-bold text-orange">{inr(findItem("classic")!.price)}</p>
-          </div>
-        </div>
-      </div>
-      <Checker />
-    </section>
-  );
-}
-
-function Bestsellers() {
-  return (
-    <section className="relative overflow-hidden py-16 md:py-24">
-      <Blob className="-left-40 -top-40 size-96 -scale-x-100 text-orange/10" />
-      <div className="container-x relative">
-        <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-end">
-          <SectionHeading align="left" eyebrow="Bestsellers" title={<>The ones everyone <span className="text-orange">comes back for</span></>} />
-          <Link href="/menu" className="group inline-flex items-center gap-1.5 font-semibold text-orange">
-            View full menu <ArrowRight className="size-4 transition group-hover:translate-x-1" />
-          </Link>
-        </div>
-        <div className="no-scrollbar -mx-5 mt-8 flex snap-x snap-mandatory gap-5 overflow-x-auto px-5 pb-4 md:mx-0 md:mt-12 md:grid md:grid-cols-3 md:gap-7 md:overflow-visible md:px-0">
-          {BESTSELLERS.map((b, i) => {
-            const item = findItem(b.id)!;
-            return (
-              <Reveal key={b.id} delay={i * 100} className="w-[78%] shrink-0 snap-start sm:w-[46%] md:w-auto">
-                <article className="group flex h-full flex-col overflow-hidden rounded-[20px] bg-beige shadow-soft transition duration-300 hover:-translate-y-1.5 hover:shadow-lift">
-                  <div className="relative aspect-[4/3] overflow-hidden">
-                    <div className="h-full w-full transition duration-500 group-hover:scale-105"><FoodImage item={item} /></div>
-                    {item.tags?.[0] && <TagChip tag={item.tags[0]} className="absolute left-4 top-4" />}
-                  </div>
-                  <div className="flex flex-1 flex-col p-5 md:p-6">
-                    <h3 className="text-xl font-semibold">{b.title}</h3>
-                    <p className="mt-1.5 flex-1 text-sm text-charcoal/70">{b.blurb}</p>
-                    <div className="mt-5 flex items-center justify-between">
-                      <span className="text-2xl font-bold text-orange">{inr(item.price)}</span>
-                      <Link href={`/menu#${item.id}`} aria-label={`See ${b.title} on the menu`}
-                        className="grid size-12 place-items-center rounded-full bg-orange text-white shadow-orange transition group-hover:bg-orange-dark hover:-translate-y-0.5">
-                        <ArrowRight className="size-5" strokeWidth={2.4} />
-                      </Link>
-                    </div>
-                  </div>
-                </article>
-              </Reveal>
-            );
-          })}
+          <dl className="hidden gap-10 pt-3 md:flex">
+            {stats.map((s) => (
+              <div key={s.label} className="flex flex-col-reverse gap-1">
+                <dt className="text-sm font-medium text-muted">{s.label}</dt>
+                <dd className="flex items-center gap-1.5 text-[28px] font-extrabold leading-none">
+                  {s.star && <Star className="size-[22px] fill-highlight text-highlight" />}{s.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </div>
     </section>
@@ -133,24 +92,27 @@ function Bestsellers() {
 
 function WhyUs() {
   const features = [
-    { Icon: Flame, title: "Freshly Carved", text: "Sliced straight off the spit for every order. Never pre-cut, never reheated." },
-    { Icon: Droplets, title: "Signature Sauces", text: "Creamy garlic toum, spicy mayo and smoky BBQ, made in-house daily." },
-    { Icon: Bike, title: "Fast Delivery", text: "Hot, sealed and at your door quickly across Changaramkulam." },
-    { Icon: Clock, title: "Always Open", text: "Late-night craving or lunch rush, we're carving whenever you're hungry." },
+    { Icon: Leaf, tint: "bg-success/[0.12] text-success", title: "Fresh every day", text: "Marinated overnight and roasted fresh on the spit — never frozen.", short: "Marinated overnight, roasted fresh." },
+    { Icon: Flame, tint: "bg-orange/[0.12] text-orange", title: "Signature garlic toum", text: "Our house-made creamy garlic sauce that keeps you coming back.", short: "House-made, creamy, addictive." },
+    { Icon: Bike, tint: "bg-brown/[0.12] text-brown", title: "Hot & fast delivery", text: "Packed to stay hot and crisp, at your door in about 30 minutes.", short: "At your door in about 30 minutes." },
   ];
   return (
-    <section className="relative overflow-hidden bg-beige py-16 md:py-24">
-      <ConeMark className="-right-6 bottom-0 h-80 text-orange/[0.06]" />
-      <div className="container-x relative">
-        <SectionHeading eyebrow="Why shawarma.in" title={<>Simple food, <span className="text-orange">done right</span></>} intro="No shortcuts. Just honest shawarma made the way it should be." />
-        <div className="mt-10 grid grid-cols-2 gap-4 md:mt-14 md:grid-cols-4 md:gap-6">
-          {features.map(({ Icon, title, text }, i) => (
-            <Reveal key={title} delay={i * 80} className="rounded-[20px] bg-white/70 p-5 text-center shadow-soft md:p-7">
-              <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-orange/10 text-orange md:size-16">
-                <Icon className="size-7 md:size-8" strokeWidth={1.8} />
+    <section className="bg-cream py-10 md:py-24">
+      <div className="container-x">
+        <h2 className="text-[26px] font-bold md:hidden">Simple. Bold. Friendly.</h2>
+        <SectionHeading className="hidden md:block" eyebrow="Why shawarma.in" title="Simple. Bold. Friendly." intro="Everything we make starts with honest ingredients and ends with a smile." />
+        <div className="mt-4 grid gap-4 md:mt-12 md:grid-cols-3 md:gap-6">
+          {features.map(({ Icon, tint, title, text, short }, i) => (
+            <Reveal key={title} delay={i * 80} className="flex items-center gap-3.5 rounded-[18px] border border-ivory bg-white p-4 md:flex-col md:items-start md:gap-4 md:rounded-[24px] md:p-8">
+              <span className={`grid shrink-0 place-items-center rounded-[14px] p-3 md:rounded-2xl md:p-3.5 ${tint}`}>
+                <Icon className="size-[22px] md:size-7" strokeWidth={2} />
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-bold md:text-[22px]">{title}</h3>
+                <p className="text-[13px] text-muted md:mt-4 md:text-base md:leading-normal">
+                  <span className="md:hidden">{short}</span><span className="hidden md:inline">{text}</span>
+                </p>
               </div>
-              <h3 className="mt-4 font-semibold md:text-lg">{title}</h3>
-              <p className="mt-1.5 text-[13px] text-charcoal/70 md:text-sm">{text}</p>
             </Reveal>
           ))}
         </div>
@@ -160,26 +122,21 @@ function WhyUs() {
 }
 
 function Offer() {
-  const parts = COMBO_PARTS.map((id) => findItem(id)!);
-  const save = comboRegular - COMBO.price;
   return (
-    <section className="py-16 md:py-24">
+    <section id="offers" className="scroll-mt-28 bg-cream pb-10 md:scroll-mt-36 md:pb-24">
       <div className="container-x">
-        <Reveal className="relative overflow-hidden rounded-[28px] bg-orange px-6 py-10 text-white md:px-14 md:py-14">
-          <Blob className="-right-24 -top-24 size-80 text-white/10" />
-          <svg viewBox="0 0 400 300" className="pointer-events-none absolute -bottom-8 -left-10 w-72 rotate-180 opacity-30" aria-hidden><path d="M400 214C250 188 150 120 104 0H84c44 136 150 212 316 236z" fill="#fff" /><path d="M400 252C232 226 116 140 66 0H52c50 152 170 246 348 268z" fill="#fff" /></svg>
-          <div className="relative grid items-center gap-8 md:grid-cols-2">
-            <div>
-              <span className="inline-flex items-center rounded-full bg-alert px-3 py-1 text-xs font-bold uppercase tracking-wider">Save {inr(save)}</span>
-              <p className="eyebrow mt-5 text-white/85">Combo Deal</p>
-              <h2 className="h1 mt-2 text-[clamp(2rem,1.4rem+2.6vw,3.25rem)]">Wrap. Fries. Sip.<br />All for {inr(COMBO.price)}.</h2>
-              <p className="mt-3 max-w-md text-white/85">{parts.map((p) => p.name).join(" + ")}. <span className="line-through opacity-75">{inr(comboRegular)}</span></p>
-              <ComboButton className="mt-7" />
-            </div>
-            <div className="relative mx-auto w-full max-w-md">
-              <img src="/images/packaging.jpg" alt="Shawarma combo in shawarma.in packaging" className="aspect-[4/3] w-full rounded-[22px] object-cover object-[45%_50%] shadow-lift" loading="lazy" />
-              <img src={parts[2].image} alt={parts[2].name} className="absolute -bottom-5 -left-4 h-36 w-24 rounded-2xl border-4 border-orange object-cover object-top shadow-lift md:h-44 md:w-28" loading="lazy" />
-            </div>
+        <Reveal className="flex flex-col overflow-hidden rounded-[24px] bg-charcoal md:flex-row md:items-center md:gap-10 md:rounded-[32px] md:pl-16">
+          <img src={COMBO.image} alt="Shawarma rolls, loaded fries and a drink" width={520} height={380}
+            className="h-[180px] w-full object-cover md:order-2 md:h-[380px] md:w-[43%] md:max-w-[520px]" loading="lazy" />
+          <div className="flex flex-1 flex-col items-start gap-3 p-6 md:gap-5 md:px-0 md:py-14">
+            <span className="rounded-full bg-highlight px-2.5 py-1 text-[11px] font-extrabold tracking-[0.08em] text-charcoal md:px-3 md:py-1.5 md:text-[13px]">COMBO DEAL</span>
+            <h2 className="text-[26px] font-extrabold leading-[1.2] text-white md:text-[44px] md:leading-[1.15]">
+              {COMBO_HEADLINE}<br /><span className="text-orange">for just {inr(COMBO.price)}</span>
+            </h2>
+            <p className="hidden text-lg text-ui-grey md:block">
+              Perfect for sharing. Available all day, every day. <span className="line-through">{inr(comboRegular)}</span>
+            </p>
+            <ComboButton />
           </div>
         </Reveal>
       </div>
@@ -187,158 +144,100 @@ function Offer() {
   );
 }
 
-const DRINK_TINT: Record<string, string> = {
-  "chocolate-shake": "bg-[#e9d3c1]", "strawberry-shake": "bg-[#f8d9e2]", "orange-juice": "bg-[#fde3bd]", "mint-mojito": "bg-[#dcebc8]", lemonade: "bg-[#faefc0]",
-};
-
-function Drinks() {
-  const drinks = MENU.filter((m) => m.category === "drinks");
+function AppDownload() {
+  const stores = [
+    { href: SITE.appStoreUrl, top: "Download on the", name: "App Store" },
+    { href: SITE.playStoreUrl, top: "Get it on", name: "Google Play" },
+  ];
   return (
-    <section className="relative overflow-hidden pb-16 md:pb-24">
-      <div className="container-x">
-        <SectionHeading align="left" eyebrow="Shakes & Mojitos" title={<>Something cool <span className="text-orange">on the side</span></>} />
-        <div className="no-scrollbar -mx-5 mt-8 flex snap-x gap-4 overflow-x-auto px-5 pb-4 md:mx-0 md:grid md:grid-cols-5 md:gap-5 md:overflow-visible md:px-0">
-          {drinks.map((d, i) => (
-            <Reveal key={d.id} delay={i * 70} className="w-40 shrink-0 snap-start md:w-auto">
-              <div className="group rounded-[20px] bg-beige p-3 text-center shadow-soft transition hover:-translate-y-1 hover:shadow-lift">
-                <div className={`overflow-hidden rounded-2xl ${DRINK_TINT[d.id]}`}>
-                  <div className="aspect-[3/4] transition duration-500 group-hover:scale-105"><FoodImage item={d} position="50% 20%" /></div>
-                </div>
-                <h3 className="mt-3 text-sm font-semibold md:text-base">{d.name}</h3>
-                <p className="mt-0.5 font-bold text-orange">{inr(d.price)}</p>
-                <div className="mt-3 flex justify-center"><AddButton id={d.id} name={d.name} compact /></div>
-              </div>
-            </Reveal>
-          ))}
+    <section className="bg-orange py-10 text-white md:py-20">
+      <div className="container-x flex items-center justify-between gap-10">
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-4 md:gap-5">
+          <p className="eyebrow hidden !text-white md:block">Order on the go</p>
+          <h2 className="text-[26px] font-extrabold leading-[1.2] md:text-[44px] md:leading-[1.15]">
+            <span className="md:hidden">Order faster on the app</span>
+            <span className="hidden md:inline">Your favourite shawarma,<br />one tap away.</span>
+          </h2>
+          <p className="text-[15px] leading-normal md:text-lg">
+            <span className="md:hidden">Live tracking, saved favourites &amp; app-only offers.</span>
+            <span className="hidden md:inline">Track orders live, save favourites and unlock app-only offers.</span>
+          </p>
+          <div className="flex w-full gap-2.5 md:w-auto md:gap-4">
+            {stores.map((s) => (
+              <a key={s.name} href={s.href} className="flex flex-1 items-center justify-center gap-3 rounded-xl bg-charcoal py-3 transition hover:bg-black md:flex-none md:justify-start md:rounded-[14px] md:pl-5 md:pr-6">
+                <Smartphone className="hidden size-6 md:block" />
+                <span className="leading-tight">
+                  <span className="hidden text-xs font-medium md:block">{s.top}</span>
+                  <span className="text-[15px] font-bold md:text-xl">{s.name}</span>
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+        <div className="hidden shrink-0 rounded-[40px] border border-white/30 bg-white/[0.12] p-12 lg:block">
+          <img src="/figma/logo-white.svg" alt="shawarma.in" width={280} height={200} className="h-[200px] w-auto" loading="lazy" />
         </div>
       </div>
     </section>
   );
 }
 
-// PLACEHOLDER reviews: replace with real customer reviews before launch.
+// PLACEHOLDER reviews: replace with real customer reviews (Google / Zomato) before launch.
 const REVIEWS = [
-  { name: "Arjun M.", place: "Changaramkulam", text: "Hands down the juiciest shawarma around. The garlic sauce is unreal and it's always fresh off the spit.", n: 5 },
-  { name: "Fathima R.", place: "Edappal", text: "Ordered at midnight and it arrived hot. The Spicy Special has real kick. Our family's new favourite.", n: 5 },
-  { name: "Nikhil P.", place: "Kuttippuram", text: "Truffle Royale fries plus a Classic is my go-to combo. Generous portions, friendly staff, great prices.", n: 5 },
+  { name: "Arjun M.", source: "Google review", text: "Hands down the juiciest shawarma around. The garlic sauce is unreal and it's always fresh off the spit." },
+  { name: "Fathima R.", source: "Google review", text: "Ordered at midnight and it arrived hot. The Spicy Special has real kick. Our family's new favourite." },
+  { name: "Nikhil P.", source: "Zomato review", text: "Loaded fries plus a Classic is my go-to combo. Generous portions, friendly staff, great prices." },
 ];
 
 function Reviews() {
   return (
-    <section className="relative overflow-hidden bg-beige py-16 md:py-24">
-      <Swoosh className="-right-8 -top-10 w-56 opacity-90 md:w-80" />
-      <div className="container-x relative">
-        <SectionHeading eyebrow="Reviews" title={<>Good food. <span className="text-orange">Good mood.</span></>} intro="Here's what our regulars say." />
-        <div className="mt-10 grid gap-5 md:mt-14 md:grid-cols-3 md:gap-7">
+    <section className="bg-cream py-10 md:py-24">
+      <div className="container-x">
+        <SectionHeading eyebrow="Reviews" title="Loved by shawarma lovers" />
+        <div className="mt-6 grid gap-5 md:mt-12 md:grid-cols-3 md:gap-6">
           {REVIEWS.map((r, i) => (
-            <Reveal key={r.name} delay={i * 100} as="article" className="relative rounded-[20px] bg-white p-6 shadow-soft md:p-8">
-              <Quote className="absolute right-6 top-6 size-10 text-orange/15" />
-              <Stars n={r.n} />
-              <p className="mt-4 text-charcoal/85">&ldquo;{r.text}&rdquo;</p>
-              <div className="mt-6 flex items-center gap-3">
-                <span className="grid size-11 place-items-center rounded-full bg-orange/10 font-bold text-orange">{r.name[0]}</span>
-                <div>
-                  <p className="font-semibold">{r.name}</p>
-                  <p className="text-sm text-ui-grey">{r.place}</p>
-                </div>
+            <Reveal key={r.name} delay={i * 100} as="article" className="flex flex-col gap-4 rounded-[24px] bg-white p-7 shadow-lift">
+              <div className="flex gap-1" role="img" aria-label="5 out of 5 stars">
+                {Array.from({ length: 5 }).map((_, k) => <Star key={k} className="size-[18px] fill-highlight text-highlight" aria-hidden />)}
               </div>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function AppDownload() {
-  const preview = ["classic", "truffle-royale", "chocolate-shake"].map((id) => findItem(id)!);
-  return (
-    <section className="relative overflow-hidden py-16 md:py-24">
-      <div className="container-x">
-        <div className="relative overflow-hidden rounded-[28px] bg-charcoal px-6 pt-10 text-white md:px-14 md:pt-0">
-          <Blob className="-left-24 -top-24 size-80 -scale-x-100 text-orange/25" />
-          <div className="relative grid items-center gap-10 md:grid-cols-2">
-            <Reveal className="md:py-16">
-              <p className="eyebrow">Get the app</p>
-              <h2 className="h2 mt-3 md:text-4xl">Your favourite shawarma, <span className="text-orange">one tap away.</span></h2>
-              <p className="mt-3 max-w-md text-white/70">Reorder in seconds, track your delivery live and unlock app-only deals.</p>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <a href={SITE.appStoreUrl} className="flex h-14 items-center gap-3 rounded-2xl border border-white/20 bg-black px-5 transition hover:-translate-y-0.5 hover:border-white/50">
-                  <AppleIcon className="size-7" />
-                  <span className="text-left leading-tight"><span className="block text-[10px] uppercase tracking-wide text-white/70">Download on the</span><span className="text-lg font-semibold">App Store</span></span>
-                </a>
-                <a href={SITE.playStoreUrl} className="flex h-14 items-center gap-3 rounded-2xl border border-white/20 bg-black px-5 transition hover:-translate-y-0.5 hover:border-white/50">
-                  <PlayIcon className="size-6" />
-                  <span className="text-left leading-tight"><span className="block text-[10px] uppercase tracking-wide text-white/70">Get it on</span><span className="text-lg font-semibold">Google Play</span></span>
-                </a>
-              </div>
-            </Reveal>
-            {/* Phone mockup */}
-            <div className="relative mx-auto w-[240px] md:mt-12 md:w-[270px]">
-              <div className="rounded-t-[2.6rem] border-[10px] border-b-0 border-[#0f0f0f] bg-ivory px-4 pb-6 pt-8 shadow-lift">
-                <div className="absolute left-1/2 top-3 h-5 w-20 -translate-x-1/2 rounded-full bg-[#0f0f0f]" />
-                <img src="/logo-horizontal.svg" alt="" className="h-7 w-auto" />
-                <p className="mt-4 text-[11px] font-medium text-charcoal/60">Hi there 👋</p>
-                <p className="text-lg font-bold leading-tight text-charcoal">Hungry? Let&apos;s fix that.</p>
-                <div className="mt-3 rounded-2xl bg-orange p-3 text-white">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-white/80">Combo deal</p>
-                  <p className="text-sm font-bold">Wrap + Fries + Sip {inr(COMBO.price)}</p>
-                </div>
-                <div className="mt-3 space-y-2">
-                  {preview.map((p) => (
-                    <div key={p.id} className="flex items-center gap-3 rounded-xl bg-beige p-2">
-                      <div className="size-11 shrink-0 overflow-hidden rounded-lg"><FoodImage item={p} /></div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-semibold text-charcoal">{p.name}</p>
-                        <p className="text-xs font-bold text-orange">{inr(p.price)}</p>
-                      </div>
-                      <span className="grid size-6 place-items-center rounded-full bg-orange text-sm font-bold text-white">+</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-const IG_TILES = [
-  { src: "/images/wrap-classic.jpg", alt: "Classic shawarma wrap", pos: "50% 50%" },
-  { src: "/images/drinks.jpg", alt: "Shakes and mojitos", pos: "55% 60%" },
-  { src: "/images/storefront.jpg", alt: "The shawarma.in storefront", pos: "35% 40%" },
-  { src: "/images/friends.jpg", alt: "Friends enjoying shawarma", pos: "60% 50%" },
-  { src: "/images/uniform.jpg", alt: "shawarma.in uniform and cap", pos: "45% 50%" },
-  { src: "/images/delivery.jpg", alt: "shawarma.in delivery scooter", pos: "70% 50%" },
-];
-
-function Instagram() {
-  return (
-    <section className="pb-16 md:pb-24">
-      <div className="container-x">
-        <div className="flex flex-col items-center text-center">
-          <p className="eyebrow">Follow the flavour</p>
-          <a href={SITE.instagramUrl} target="_blank" rel="noopener noreferrer" className="h2 mt-2 inline-flex items-center gap-2 hover:text-orange">
-            <InstagramIcon className="size-7 text-orange" /> {SITE.instagramHandle}
-          </a>
-        </div>
-        <div className="mt-8 grid grid-cols-3 gap-2 md:mt-10 md:grid-cols-6 md:gap-4">
-          {IG_TILES.map((t, i) => (
-            <Reveal key={i} delay={i * 60}>
-              <a href={SITE.instagramUrl} target="_blank" rel="noopener noreferrer" aria-label={`Instagram post ${i + 1}`}
-                className="group relative block aspect-square overflow-hidden rounded-xl md:rounded-2xl">
-                <img src={t.src} alt={t.alt} style={{ objectPosition: t.pos }} className="h-full w-full object-cover transition duration-500 group-hover:scale-110" loading="lazy" />
-                <span className="absolute inset-0 grid place-items-center bg-orange/80 text-white opacity-0 transition group-hover:opacity-100">
-                  <InstagramIcon className="size-8" />
+              <p className="flex-1 leading-[1.55]">{r.text}</p>
+              <div className="flex items-center gap-3">
+                <span className="grid size-10 place-items-center rounded-full bg-ivory font-bold text-brown">{r.name[0]}</span>
+                <span className="leading-tight">
+                  <span className="block text-[15px] font-bold">{r.name}</span>
+                  <span className="text-[13px] font-medium text-muted">{r.source}</span>
                 </span>
-              </a>
+              </div>
             </Reveal>
           ))}
         </div>
-        <div className="mt-8 flex justify-center">
-          <Btn href={SITE.instagramUrl} external variant="secondary" arrow>Follow us</Btn>
+      </div>
+    </section>
+  );
+}
+
+function VisitUs() {
+  const rows = [
+    { Icon: MapPin, text: "Changaramkulam, Malappuram, Kerala" },
+    { Icon: Clock, text: `${SITE.hours} · 24 hours` },
+    { Icon: Phone, text: SITE.phoneDisplay },
+  ];
+  return (
+    <section className="bg-beige py-10 md:py-24">
+      <div className="container-x grid items-center gap-8 md:grid-cols-2 md:gap-12">
+        <div className="h-[260px] overflow-hidden rounded-[24px] bg-ivory md:h-[360px]">
+          <iframe src={SITE.mapEmbed} title="Map: shawarma.in, Changaramkulam" className="h-full w-full border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+        </div>
+        <div className="flex flex-col items-start gap-5">
+          <p className="eyebrow">Visit us</p>
+          <h2 className="text-[32px] font-bold leading-[1.15] md:text-[44px]">Come hungry,<br />leave happy.</h2>
+          {rows.map(({ Icon, text }) => (
+            <p key={text} className="flex items-center gap-3 text-base font-medium md:text-lg"><Icon className="size-[22px] shrink-0 text-orange" />{text}</p>
+          ))}
+          <div className="flex flex-wrap gap-3 pt-2">
+            <Btn href={SITE.mapLink} external>Get Directions</Btn>
+            <Btn href={telLink} external variant="outline">Call Now</Btn>
+          </div>
         </div>
       </div>
     </section>
