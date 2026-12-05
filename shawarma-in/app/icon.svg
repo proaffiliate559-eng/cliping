@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- PLACEHOLDER: replace with the official shawarma.in icon -->
+  <path d="M17 8C8 17 8 47 17 56" stroke="#F75E01" stroke-width="5" stroke-linecap="round"/>
+  <path d="M47 8c9 9 9 39 0 48" stroke="#F75E01" stroke-width="5" stroke-linecap="round"/>
+  <path d="M32 9v47" stroke="#F75E01" stroke-width="3" stroke-linecap="round"/>
+  <path d="M21 15h22l-5 31H26z" fill="#F75E01"/>
+  <path d="M22.5 23h19M23.8 31h16.4M25 39h14" stroke="#E6DFCE" stroke-width="2" stroke-linecap="round"/>
+</svg>
