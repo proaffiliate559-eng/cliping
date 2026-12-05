@@ -1,5 +1,5 @@
-/* KiranaKhata: offline kirana inventory, billing and barcode scanner.
- * Everything lives in localStorage on the phone; no server needed. */
+/* KiranaKhata: stock, billing, udhar and barcode scanner for a kirana shop.
+ * Works offline from the phone's storage; cloud.js syncs it to the shop's account. */
 'use strict';
 
 /* ---------------------------------------------------------------- helpers */
@@ -11,17 +11,22 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const num = (v, d = 0) => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : d; };
 const dayKey = (ts) => { const d = new Date(ts); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
-const timeStr = (ts) => new Date(ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
+const timeStr = (ts) => new Date(ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?(am|pm)$/i, (m) => ' ' + m.trim().toLowerCase());
 const dateStr = (ts) => new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const WEEK = ['Ravivar', 'Somvar', 'Mangalvar', 'Budhvar', 'Guruvar', 'Shukravar', 'Shanivar'];
+const longDate = (ts) => { const d = new Date(ts); return `${WEEK[d.getDay()]}, ${d.getDate()} ${d.toLocaleDateString('en-IN', { month: 'short' })}`; };
 const dayLabel = (ts) => {
   const k = dayKey(ts);
-  if (k === dayKey(Date.now())) return 'Today';
-  if (k === dayKey(Date.now() - 864e5)) return 'Yesterday';
-  return new Date(ts).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  if (k === dayKey(Date.now())) return 'Aaj';
+  if (k === dayKey(Date.now() - 864e5)) return 'Kal';
+  return longDate(ts);
 };
-const pl = (n, word) => `${nf.format(n)} ${word}${n === 1 ? '' : /(ch|sh|x)$/.test(word) ? 'es' : /^(kg|g|litre|dozen)$/.test(word) ? '' : 's'}`;
-const icon = (name, cls = 'text-title-lg', fill = false) =>
+// Plural for English units only ("2 packs", "3 kg"); Hinglish words stay as they are.
+const pl = (n, word) => `${nf.format(n)} ${word}${n === 1 ? '' : /(ch|sh|x)$/.test(word) ? 'es' : /^(kg|g|litre|dozen|bill|item)$/.test(word) ? '' : 's'}`;
+const MODE = { UPI: 'UPI', Cash: 'Nakad', Udhar: 'Udhar' };
+const icon = (name, cls = 'text-[22px]', fill = false) =>
   `<span class="material-symbols-outlined ${cls}${fill ? ' icon-fill' : ''}" aria-hidden="true">${name}</span>`;
+const initials = (name) => String(name || 'K').trim().split(/\s+/).filter((w) => /^[a-z0-9]/i.test(w)).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'K';
 
 /* ------------------------------------------------------------------- data */
 const CATEGORIES = ['Atta & Dal', 'Oil & Dairy', 'Beverages', 'Biscuits & Snacks', 'Masale', 'Household'];
@@ -86,7 +91,7 @@ function load() {
 }
 function save(noSync) {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
-  catch { toast('Phone storage full hai, data save nahi hua'); }
+  catch { toast('Phone ki storage bhar gayi hai, data save nahi hua'); }
   if (!noSync && typeof cloudSchedule === 'function') cloudSchedule();
 }
 
@@ -107,6 +112,7 @@ function cartTotals() {
   const discount = Math.min(state.cart.discount || 0, subtotal);
   return { subtotal, discount, total: Math.max(0, subtotal - discount), units: unitsOf(state.cart.items) };
 }
+const stockText = (p) => (p.stock <= 0 ? 'Khatam' : `${nf.format(p.stock)} ${p.unit} bache`);
 
 /* --------------------------------------------------------------- UI shell */
 const ui = { route: 'home', query: {}, invFilter: 'all', invQuery: '', billsFilter: 'all', billsQuery: '' };
@@ -119,35 +125,31 @@ function toast(msg, ms = 2200) {
   toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
+// Small coloured word, the way a shopkeeper would underline something in the register.
 const badge = (text, kind = 'success') => {
-  const cls = {
-    success: 'bg-success-container text-on-success-container',
-    warning: 'bg-warning-container text-on-warning-container',
-    error: 'bg-light-error-container text-light-on-error-container',
-    neutral: 'bg-light-secondary-container text-light-on-secondary-container',
-  }[kind];
-  return `<span role="status" class="shrink-0 inline-flex items-center px-2.5 py-1 rounded-full ${cls}"><span class="font-label text-label-sm tabular-nums">${text}</span></span>`;
+  const cls = { success: 'bg-green-soft text-green', warning: 'bg-amber-soft text-amber', error: 'bg-red-soft text-red', neutral: 'bg-pen-soft text-pen' }[kind];
+  return `<span class="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold ${cls}">${text}</span>`;
 };
 
 function renderHeader() {
   const cartN = state.cart.items.length;
   const map = {
-    home: [`${esc(state.shop.counter || 'Counter 1')} • Open`, syncBadge()],
-    inventory: ['Stock &amp; Rates', badge(`${state.products.length} SKUs`)],
-    invoice: [`Bill #${state.seq} • ${timeStr(Date.now())}`, badge(`${cartN} item${cartN === 1 ? '' : 's'}`, 'neutral')],
-    scan: ['Barcode Scanner', `<button data-act="torch" type="button" aria-label="Toggle flashlight" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-container-high">${icon(scan.torch ? 'flashlight_off' : 'flashlight_on')}</button>`],
-    bills: ['Bills &amp; Udhar', badge(pl(activeBills().length, 'bill'), 'neutral')],
-    settings: ['Shop Settings', syncBadge()],
+    home: [longDate(Date.now()), syncBadge()],
+    inventory: ['Maal ki list', ''],
+    invoice: [`Bill #${state.seq} · ${timeStr(Date.now())}`, cartN ? `<span class="text-sm text-ink-2 tabular-nums">${pl(cartN, 'item')}</span>` : ''],
+    scan: ['Barcode scan', `<button data-act="torch" type="button" aria-label="Torch" class="w-10 h-10 rounded-full flex items-center justify-center text-ink active:bg-line">${icon(scan.torch ? 'flashlight_off' : 'flashlight_on')}</button>`],
+    bills: ['Bill aur udhar', ''],
+    settings: ['Dukaan ki settings', syncBadge()],
     login: ['', ''],
   };
   const [sub, right] = map[ui.route] || map.home;
   $('#topbar').innerHTML = `
-    <button type="button" data-act="go" data-to="#/settings" class="flex items-center gap-gutter-md text-left min-w-0" aria-label="Shop settings">
-      <div class="w-10 h-10 shrink-0 rounded bg-light-primary text-light-on-primary flex items-center justify-center">${icon('storefront', 'text-title-lg', true)}</div>
-      <div class="min-w-0">
-        <h1 class="font-title text-title-md text-light-on-surface truncate">${esc(state.shop.name || 'My Kirana Store')}</h1>
-        <p class="font-body text-body-sm text-light-on-surface-variant truncate">${sub}</p>
-      </div>
+    <button type="button" data-act="go" data-to="#/settings" class="flex items-center gap-3 text-left min-w-0" aria-label="Dukaan ki settings">
+      <span class="stamp w-10 h-10 shrink-0 rounded-full bg-card text-pen flex items-center justify-center font-bold text-[15px] tracking-tight">${esc(initials(state.shop.name))}</span>
+      <span class="min-w-0">
+        <span class="block font-bold text-[17px] leading-tight truncate">${esc(state.shop.name || 'Meri Dukaan')}</span>
+        <span class="block text-xs text-ink-2 truncate tabular-nums">${sub}</span>
+      </span>
     </button>${right}`;
 }
 
@@ -155,15 +157,16 @@ function renderNav() {
   const hide = ui.route === 'login';
   $('#bottomnav').classList.toggle('hidden', hide);
   $('#topbar').classList.toggle('hidden', hide);
-  const tabs = [['home', 'home', 'Home'], ['inventory', 'inventory_2', 'Inventory'], ['invoice', 'receipt_long', 'Invoice'], ['scan', 'qr_code_scanner', 'Scan']];
+  const tabs = [['home', 'storefront', 'Dukaan'], ['inventory', 'inventory_2', 'Maal'], ['invoice', 'receipt_long', 'Bill'], ['scan', 'barcode_scanner', 'Scan']];
   const cartN = state.cart.items.length;
   $('#bottomnav').innerHTML = tabs.map(([r, ic, label]) => {
     const on = ui.route === r || (r === 'home' && (ui.route === 'bills' || ui.route === 'settings'));
     const dot = r === 'invoice' && cartN && ui.route !== 'invoice'
-      ? `<span class="absolute -top-1 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary font-label text-[10px] leading-4 text-center tabular-nums">${cartN}</span>` : '';
-    return `<a href="#/${r}" ${on ? 'aria-current="page"' : ''} class="flex flex-col items-center justify-center gap-1 py-1.5 min-h-[48px] rounded ${on ? 'bg-light-primary-container/15 text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-container-low'}">
-      <span class="relative">${icon(ic, 'text-title-lg', on)}${dot}</span>
-      <span class="font-label text-label-sm">${label}</span></a>`;
+      ? `<span class="absolute -top-1 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-red text-white text-[10.5px] font-bold leading-[17px] text-center tabular-nums">${cartN}</span>` : '';
+    return `<a href="#/${r}" ${on ? 'aria-current="page"' : ''} class="relative flex flex-col items-center justify-center gap-0.5 pt-2 pb-1 min-h-[54px] ${on ? 'text-pen' : 'text-ink-2'}">
+      ${on ? '<span class="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-[3px] rounded-b bg-pen"></span>' : ''}
+      <span class="relative">${icon(ic, 'text-[23px]', on)}${dot}</span>
+      <span class="text-xs ${on ? 'font-semibold' : 'font-medium'}">${label}</span></a>`;
   }).join('');
 }
 
@@ -174,16 +177,16 @@ function openSheet(title, body, onMount) {
   const root = $('#sheet-root');
   const replacing = sheet.open;
   root.innerHTML = `
-    <div class="sheet-backdrop fixed inset-0 z-40 bg-black/40 ${replacing ? 'open' : ''}" data-act="sheet-close"></div>
-    <div class="sheet-panel ${replacing ? 'open' : ''} fixed bottom-0 left-0 right-0 z-50 max-w-[430px] mx-auto bg-light-surface rounded-t-xl max-h-[92vh] overflow-y-auto shadow-sm" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-      <div class="sticky top-0 z-10 bg-light-surface px-page-margin pt-gutter-sm pb-gutter-sm flex flex-col gap-gutter-sm">
-        <div class="mx-auto w-10 h-1 rounded-full bg-light-outline-variant"></div>
-        <div class="flex items-center justify-between gap-gutter-sm">
-          <h2 class="font-headline text-headline-md text-light-on-surface">${esc(title)}</h2>
-          <button type="button" data-act="sheet-close" aria-label="Close" class="w-10 h-10 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">${icon('close')}</button>
+    <div class="sheet-backdrop fixed inset-0 z-40 bg-ink/40 ${replacing ? 'open' : ''}" data-act="sheet-close"></div>
+    <div class="sheet-panel ${replacing ? 'open' : ''} fixed bottom-0 left-0 right-0 z-50 max-w-[430px] mx-auto bg-paper rounded-t-xl max-h-[92vh] overflow-y-auto border-t border-line" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="sticky top-0 z-10 bg-paper px-page-margin pt-2 pb-2 border-b border-line">
+        <div class="mx-auto w-9 h-1 rounded-full bg-line-strong mb-2"></div>
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-h1">${esc(title)}</h2>
+          <button type="button" data-act="sheet-close" aria-label="Band karo" class="w-10 h-10 -mr-2 rounded-full flex items-center justify-center text-ink-2 active:bg-line">${icon('close')}</button>
         </div>
       </div>
-      <div class="px-page-margin pt-gutter-sm flex flex-col gap-gutter-lg" style="padding-bottom:max(24px, env(safe-area-inset-bottom))">${body}</div>
+      <div class="px-page-margin pt-4 flex flex-col gap-4" style="padding-bottom:max(24px, env(safe-area-inset-bottom))">${body}</div>
     </div>`;
   sheet.open = true;
   if (!sheet.pushed) { history.pushState({ kkSheet: true }, '', location.href); sheet.pushed = true; }
@@ -221,22 +224,24 @@ async function go(hash) {
 }
 
 /* ---------------------------------------------------------------- screens */
-function statTile(label, value) {
-  return `<div class="rounded bg-light-surface-container-low p-gutter-md flex flex-col gap-gutter-xs min-w-0">
-    <span class="font-label text-label-sm text-light-on-surface-variant">${label}</span>
-    <span class="font-title text-title-md text-light-on-surface tabular-nums truncate">${value}</span></div>`;
-}
+const sectionHead = (title, link, linkText) => `
+  <div class="flex items-baseline justify-between mb-2">
+    <h2 class="text-h2">${title}</h2>
+    ${link ? `<a href="${link}" class="text-sm font-semibold text-pen">${linkText}</a>` : ''}
+  </div>`;
 
 function billRow(b) {
-  const who = b.customer?.name || 'Walk-in';
-  const tag = b.mode === 'Udhar' && !b.paid ? ` ${badge('Udhar baaki', 'warning')}` : '';
-  return `<button type="button" data-act="view-bill" data-id="${b.id}" class="w-full text-left rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm hover:bg-light-surface-container-low transition-colors duration-state-change ease-state-change flex items-center justify-between gap-gutter-md">
-    <div class="min-w-0">
-      <h3 class="font-title text-title-md text-light-on-surface truncate">Bill #${b.no} — ${esc(who)}</h3>
-      <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">${pl(unitsOf(b.items), 'item')} • ${b.mode} • ${timeStr(b.ts)}</p>
-      ${tag ? `<div class="mt-1">${tag}</div>` : ''}
-    </div>
-    <span class="font-title text-title-md text-light-on-surface tabular-nums shrink-0">${rs(b.total)}</span></button>`;
+  const who = b.customer?.name || 'Bina naam';
+  const due = b.mode === 'Udhar' && !b.paid;
+  return `<button type="button" data-act="view-bill" data-id="${b.id}" class="w-full text-left px-3 py-2.5 flex items-center justify-between gap-3 active:bg-paper">
+    <span class="min-w-0">
+      <span class="block font-medium truncate"><span class="font-mono text-mono-sm text-ink-2 mr-1.5">#${b.no}</span>${esc(who)}</span>
+      <span class="block text-xs text-ink-2 tabular-nums">${timeStr(b.ts)} · ${MODE[b.mode] || b.mode} · ${pl(unitsOf(b.items), 'item')}</span>
+    </span>
+    <span class="shrink-0 text-right">
+      <span class="block font-semibold tabular-nums ${due ? 'text-red' : ''}">${rs(b.total)}</span>
+      ${due ? '<span class="block text-xs font-semibold text-red">baaki</span>' : ''}
+    </span></button>`;
 }
 
 function viewHome() {
@@ -245,125 +250,91 @@ function viewHome() {
   const tBills = bills.filter((b) => dayKey(b.ts) === today);
   const sum = (arr, mode) => arr.filter((b) => !mode || b.mode === mode).reduce((s, b) => s + b.total, 0);
   const tTotal = sum(tBills), yTotal = sum(bills.filter((b) => dayKey(b.ts) === yday));
-  let trend = '<span class="font-body text-body-sm text-light-on-surface-variant">Kal ka data nahi</span>';
-  if (yTotal > 0) {
+  let trend = '';
+  if (yTotal > 0 && tBills.length) {
     const pct = Math.round(((tTotal - yTotal) / yTotal) * 100);
-    trend = `<span class="font-body text-body-sm ${pct >= 0 ? 'text-light-secondary' : 'text-light-error'} tabular-nums">${pct >= 0 ? '+' : ''}${pct}% vs yesterday</span>`;
+    trend = pct === 0 ? ' · kal jitna' : ` · <span class="${pct > 0 ? 'text-green' : 'text-red'}">kal se ${Math.abs(pct)}% ${pct > 0 ? 'zyada' : 'kam'}</span>`;
   }
-  const udharToday = sum(tBills, 'Udhar');
   const pending = bills.filter((b) => b.mode === 'Udhar' && !b.paid);
   const pendingAmt = pending.reduce((s, b) => s + b.total, 0);
+  const debtors = [...new Set(pending.map((b) => b.customer?.name || 'Bina naam'))];
   const low = state.products.filter((p) => stockStatus(p) !== 'ok').sort((a, b) => a.stock - b.stock);
   const recent = bills.slice().sort((a, b) => b.ts - a.ts).slice(0, 5);
   const cartN = state.cart.items.length;
+  const split = [['UPI', sum(tBills, 'UPI')], ['Nakad', sum(tBills, 'Cash')], ['Udhar', sum(tBills, 'Udhar')]].filter(([, v]) => v > 0);
 
-  const lowCards = low.map((p) => {
-    const out = p.stock <= 0;
-    return `<article class="min-w-[210px] max-w-[230px] rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col justify-between gap-gutter-md">
-      <header class="flex flex-col gap-gutter-xs">
-        <span class="font-label text-label-sm ${out ? 'text-light-error' : 'text-warning'} tabular-nums">${out ? '0 left' : esc(pl(p.stock, p.unit)) + ' left'}</span>
-        <h3 class="font-title text-title-md text-light-on-surface line-clamp-2">${esc(p.name)}</h3>
-        <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">${rs(p.price)} / ${esc(p.unit)}</p>
-      </header>
-      <button type="button" data-act="restock" data-id="${p.id}" class="inline-flex items-center justify-center w-full min-h-[40px] py-2 px-3 rounded ${out ? 'bg-light-error-container text-light-on-error-container' : 'bg-light-surface-variant text-light-on-surface-variant'} hover:opacity-90">
-        <span class="font-label text-label-md">${out ? 'Order Now' : '+ Restock'}</span></button>
-    </article>`;
-  }).join('');
+  const lowRows = low.slice(0, 5).map((p) => `
+    <button type="button" data-act="restock" data-id="${p.id}" class="w-full text-left px-3 py-2.5 flex items-center justify-between gap-3 active:bg-paper">
+      <span class="min-w-0">
+        <span class="block font-medium truncate">${esc(p.name)}</span>
+        <span class="block text-xs tabular-nums ${p.stock <= 0 ? 'text-red font-semibold' : 'text-amber font-semibold'}">${stockText(p)}</span>
+      </span>
+      <span class="shrink-0 text-sm font-semibold text-pen">Stock bharo</span></button>`).join('');
 
   return `
-    <section aria-label="Quick actions" class="grid grid-cols-2 gap-gutter-md">
-      <a href="#/scan" class="rounded-md bg-light-primary text-light-on-primary p-gutter-lg shadow-sm hover:bg-light-primary-container active:scale-[0.98] transition-transform duration-state-change ease-state-change flex flex-col justify-between gap-gutter-md min-h-[108px]">
-        ${icon('qr_code_scanner', 'text-headline-lg-mobile')}
-        <div><h2 class="font-title text-title-md">Scan Item</h2><p class="font-body text-body-sm">Bill or restock</p></div>
-      </a>
-      <a href="#/invoice" class="rounded-md bg-light-secondary text-light-on-secondary p-gutter-lg shadow-sm hover:opacity-95 active:scale-[0.98] transition-transform duration-state-change ease-state-change flex flex-col justify-between gap-gutter-md min-h-[108px]">
-        ${icon('receipt_long', 'text-headline-lg-mobile')}
-        <div><h2 class="font-title text-title-md">${cartN ? 'Continue Bill' : 'New Invoice'}</h2><p class="font-body text-body-sm">${cartN ? `${cartN} item${cartN === 1 ? '' : 's'} in bill` : 'Create fast bill'}</p></div>
-      </a>
+    <section aria-label="Aaj ki bikri" class="margin-rule pl-3.5">
+      <p class="text-sm text-ink-2">Aaj ki bikri</p>
+      <p class="text-amount-xl tabular-nums">${rs(tTotal)}</p>
+      <p class="text-sm text-ink-2 tabular-nums">${tBills.length ? `${pl(tBills.length, 'bill')}${trend}` : 'Aaj abhi koi bill nahi bana'}</p>
+      ${split.length ? `<p class="mt-1.5 text-sm tabular-nums flex flex-wrap gap-x-4">${split.map(([k, v]) => `<span><span class="text-ink-2">${k}</span> <span class="font-semibold ${k === 'Udhar' ? 'text-red' : ''}">${rs(v)}</span></span>`).join('')}</p>` : ''}
     </section>
 
-    <section aria-label="Today's sales">
-      <article class="w-full rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-        <header class="flex items-center justify-between">
-          <h2 class="font-title text-title-md text-light-on-surface">Today's Sales</h2>
-          <span class="font-label text-label-sm px-2.5 py-1 rounded-full bg-light-secondary-container text-light-on-secondary-container tabular-nums">${tBills.length} Bill${tBills.length === 1 ? '' : 's'}</span>
-        </header>
-        <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
-          <p class="font-display text-display-lg-mobile text-light-on-surface tabular-nums">${rs(tTotal)}</p>
-          ${trend}
-        </div>
-        <div class="grid ${udharToday ? 'grid-cols-3' : 'grid-cols-2'} gap-gutter-md pt-gutter-md border-t border-light-outline-variant/40">
-          ${statTile('UPI Received', rs(sum(tBills, 'UPI')))}
-          ${statTile('Cash Counter', rs(sum(tBills, 'Cash')))}
-          ${udharToday ? statTile('Udhar', rs(udharToday)) : ''}
-        </div>
-      </article>
+    <section aria-label="Kaam" class="grid grid-cols-[1fr_auto] gap-2 -mt-2">
+      <a href="#/invoice" class="btn-pen min-h-[54px] text-[17px]">${icon('receipt_long', 'text-[21px]')}${cartN ? `Bill jaari rakho · ${cartN}` : 'Naya bill'}</a>
+      <a href="#/scan" class="btn-line min-h-[54px] px-5" aria-label="Barcode scan">${icon('barcode_scanner', 'text-[21px]')}Scan</a>
     </section>
 
     ${pending.length ? `
-    <a href="#/bills?f=udhar" class="rounded-md bg-warning-container text-on-warning-container px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md shadow-sm">
-      <div class="flex items-center gap-gutter-md">${icon('account_balance_wallet')}
-        <div><p class="font-label text-label-lg">Udhar baaki: <span class="tabular-nums">${rs(pendingAmt)}</span></p>
-        <p class="font-body text-body-sm tabular-nums">${pl(pending.length, 'bill')} pending</p></div></div>
-      ${icon('chevron_right')}
+    <a href="#/bills?f=udhar" class="block-card px-3 py-3 flex items-center justify-between gap-3 border-l-[3px] border-l-red">
+      <span class="min-w-0">
+        <span class="block font-semibold">Udhar baaki</span>
+        <span class="block text-xs text-ink-2 truncate">${esc(debtors.slice(0, 2).join(', '))}${debtors.length > 2 ? ` aur ${debtors.length - 2}` : ''}</span>
+      </span>
+      <span class="flex items-center gap-1 shrink-0"><span class="text-amount-lg text-red tabular-nums">${rs(pendingAmt)}</span>${icon('chevron_right', 'text-[20px] text-ink-2')}</span>
     </a>` : ''}
 
-    <section aria-label="Low stock alerts" class="flex flex-col gap-gutter-md">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-gutter-sm">
-          <h2 class="font-headline text-headline-md text-light-on-surface">Low Stock</h2>
-          ${low.length ? badge(`${low.length} item${low.length === 1 ? '' : 's'}`, 'warning') : badge('All good')}
-        </div>
-        <a href="#/inventory?f=low" class="font-label text-label-md text-light-primary hover:underline">View all</a>
-      </div>
-      ${low.length ? `<div class="flex gap-gutter-md overflow-x-auto no-scrollbar pb-1 -mx-page-margin px-page-margin">${lowCards}</div>`
-        : `<p class="font-body text-body-md text-light-on-surface-variant">Sab items stock me hain.</p>`}
+    <section aria-label="Kam stock">
+      ${sectionHead(low.length ? `Maal kam hai <span class="text-ink-2 font-normal">(${low.length})</span>` : 'Stock', low.length > 5 ? '#/inventory?f=low' : '', 'Sab dekho')}
+      ${low.length ? `<div class="block-card divide-y divide-line overflow-hidden">${lowRows}</div>`
+        : `<p class="text-sm text-ink-2">${state.products.length ? 'Sab maal theek hai, kuch khatam nahi ho raha.' : 'Abhi maal ki list khaali hai. <a href="#/inventory" class="font-semibold text-pen">Item jodo</a>'}</p>`}
     </section>
 
-    <section aria-label="Recent bills" class="flex flex-col gap-gutter-md">
-      <div class="flex items-center justify-between">
-        <h2 class="font-headline text-headline-md text-light-on-surface">Recent Bills</h2>
-        <a href="#/bills" class="font-label text-label-md text-light-primary hover:underline">All Bills</a>
-      </div>
-      <div class="flex flex-col gap-gutter-sm">
-        ${recent.length ? recent.map(billRow).join('') : emptyBox('receipt_long', 'Abhi koi bill nahi', 'Pehla bill banane ke liye New Invoice dabao.')}
-      </div>
+    <section aria-label="Haal ke bill">
+      ${sectionHead('Haal ke bill', bills.length ? '#/bills' : '', 'Sab bill')}
+      ${recent.length ? `<div class="block-card divide-y divide-line overflow-hidden">${recent.map(billRow).join('')}</div>`
+        : `<p class="text-sm text-ink-2">Pehla bill banao, wo yahan dikhega.</p>`}
     </section>`;
 }
 
-function emptyBox(ic, title, text) {
-  return `<div class="rounded-md bg-light-surface-container-low p-gutter-xl flex flex-col items-center text-center gap-gutter-sm">
-    <span class="text-light-on-surface-variant">${icon(ic, 'text-headline-lg')}</span>
-    <p class="font-title text-title-md text-light-on-surface">${title}</p>
-    <p class="font-body text-body-sm text-light-on-surface-variant">${text}</p></div>`;
+function emptyNote(title, text) {
+  return `<div class="py-10 text-center"><p class="font-semibold">${title}</p><p class="text-sm text-ink-2 mt-0.5">${text}</p></div>`;
 }
 
 /* Inventory */
 function chip(label, active, act, data) {
-  return `<button type="button" data-act="${act}" data-v="${esc(data)}" aria-pressed="${active}" class="shrink-0 inline-flex items-center px-4 py-2 min-h-[36px] rounded-full ${active ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container text-light-on-surface-variant hover:bg-light-surface-container-high'} transition-colors duration-state-change ease-state-change">
-    <span class="font-label text-label-md">${label}</span></button>`;
+  return `<button type="button" data-act="${act}" data-v="${esc(data)}" aria-pressed="${active}" class="tab-link">${label}</button>`;
 }
 
 function viewInventory() {
   if (ui.query.f) { ui.invFilter = ui.query.f; ui.query.f = null; }
   return `
-    <section aria-label="Search inventory" class="flex flex-col gap-gutter-md">
-      <form role="search" onsubmit="return false;" class="w-full flex items-center gap-gutter-sm px-gutter-lg min-h-[48px] rounded-md bg-light-surface-container-lowest shadow-sm border border-light-outline-variant/50 focus-within:border-light-primary focus-within:ring-1 focus-within:ring-light-primary">
-        ${icon('search', 'text-title-lg text-light-on-surface-variant')}
-        <input id="inv-search" data-input="inv-search" type="search" value="${esc(ui.invQuery)}" aria-label="Search kirana items" placeholder="Search atta, dal, oil, or barcode..." class="w-full bg-transparent border-none p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:ring-0">
-        <a href="#/scan?mode=stock" aria-label="Scan barcode" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-primary hover:bg-light-surface-container-low">${icon('qr_code_scanner')}</a>
+    <section aria-label="Maal dhoondho" class="flex flex-col gap-1">
+      <form role="search" onsubmit="return false;" class="field flex items-center gap-2 pr-1">
+        ${icon('search', 'text-[20px] text-ink-2')}
+        <input id="inv-search" data-input="inv-search" type="search" value="${esc(ui.invQuery)}" aria-label="Maal dhoondho" placeholder="Naam ya barcode…" class="w-full bg-transparent border-none p-0 text-base focus:ring-0 placeholder:text-ink-2/60">
+        <a href="#/scan?mode=stock" aria-label="Barcode scan" class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-pen active:bg-line">${icon('barcode_scanner')}</a>
       </form>
-      <div id="inv-chips" class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar pb-1 -mx-page-margin px-page-margin"></div>
+      <div id="inv-chips" class="flex items-center gap-4 overflow-x-auto no-scrollbar -mx-page-margin px-page-margin border-b border-line"></div>
     </section>
-    <section id="inv-summary" aria-label="Stock summary" class="rounded-md bg-light-surface-container-low px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-sm"></section>
-    <section id="inv-list" aria-label="Inventory items" class="flex flex-col gap-gutter-md"></section>`;
+    <section id="inv-summary" aria-label="Stock ka hisaab" class="flex items-center justify-between gap-2 -mt-2"></section>
+    <section id="inv-list" aria-label="Maal" class="-mt-2"></section>`;
 }
 
 function renderInventoryParts() {
   const cats = [...new Set([...CATEGORIES.filter((c) => state.products.some((p) => p.category === c)), ...state.products.map((p) => p.category).filter(Boolean)])];
   const lowN = state.products.filter((p) => stockStatus(p) !== 'ok').length;
-  $('#inv-chips').innerHTML = chip(`All (${state.products.length})`, ui.invFilter === 'all', 'inv-filter', 'all')
-    + chip(`Low Stock (${lowN})`, ui.invFilter === 'low', 'inv-filter', 'low')
+  $('#inv-chips').innerHTML = chip(`Sab <span class="tabular-nums">${state.products.length}</span>`, ui.invFilter === 'all', 'inv-filter', 'all')
+    + chip(`Kam stock <span class="tabular-nums ${lowN ? 'text-red' : ''}">${lowN}</span>`, ui.invFilter === 'low', 'inv-filter', 'low')
     + cats.map((c) => chip(esc(c), ui.invFilter === 'cat:' + c, 'inv-filter', 'cat:' + c)).join('');
 
   const q = ui.invQuery.trim().toLowerCase();
@@ -377,118 +348,109 @@ function renderInventoryParts() {
 
   const value = state.products.reduce((s, p) => s + Math.max(0, p.stock) * p.price, 0);
   $('#inv-summary').innerHTML = `
-    <div><span class="font-label text-label-sm text-light-on-surface-variant">Total Stock Value</span>
-      <p class="font-title text-title-lg text-light-on-surface tabular-nums">${rs(value)}</p></div>
-    <div class="flex items-center gap-gutter-sm">
-      ${ui.invFilter === 'low' && lowN ? `<button type="button" data-act="order-list" class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded bg-light-surface-container-lowest text-light-on-surface shadow-sm hover:opacity-90">${icon('share', 'text-title-md')}<span class="font-label text-label-md">Order List</span></button>` : ''}
-      <button type="button" data-act="add-product" class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded bg-light-secondary-container text-light-on-secondary-container hover:opacity-90">${icon('add', 'text-title-md')}<span class="font-label text-label-md">Add Item</span></button>
+    <p class="text-sm text-ink-2 tabular-nums">Kul maal <span class="font-semibold text-ink">${rs(value)}</span> ka</p>
+    <div class="flex items-center gap-1">
+      ${ui.invFilter === 'low' && lowN ? `<button type="button" data-act="order-list" class="btn-text px-2">${icon('send', 'text-[18px]')}Order list</button>` : ''}
+      <button type="button" data-act="add-product" class="btn-text px-2">${icon('add', 'text-[20px]')}Naya item</button>
     </div>`;
 
-  $('#inv-list').innerHTML = list.length ? list.map(invCard).join('')
-    : state.products.length ? emptyBox('search_off', 'Koi item nahi mila', 'Search ya filter badal ke dekho.')
-      : emptyBox('inventory_2', 'Inventory khaali hai', 'Add Item dabao ya barcode scan karke item jodo.');
+  $('#inv-list').innerHTML = list.length ? `<div class="block-card divide-y divide-line overflow-hidden">${list.map(invCard).join('')}</div>`
+    : state.products.length ? emptyNote('Kuch nahi mila', 'Naam thoda alag likh ke dekho.')
+      : emptyNote('Maal ki list khaali hai', 'Upar "Naya item" dabao, ya barcode scan karke jodo.');
 }
 
 function invCard(p) {
   const st = stockStatus(p);
-  const b = st === 'out' ? badge('Out of Stock', 'error') : st === 'low' ? badge('Low Stock', 'warning') : badge('In Stock');
-  const mrp = p.mrp && p.mrp !== p.price ? `MRP ${rs(p.mrp)} • ` : '';
-  return `<article class="w-full rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-    <header class="flex items-start justify-between gap-gutter-sm">
-      <button type="button" data-act="edit-product" data-id="${p.id}" class="text-left min-w-0 flex-1" aria-label="Edit ${esc(p.name)}">
-        <h2 class="font-title text-title-md text-light-on-surface">${esc(p.name)}</h2>
-        <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">${esc(p.category || 'General')} • ${mrp}Sell ${rs(p.price)}/${esc(p.unit)}</p>
-      </button>
-      ${b}
-    </header>
-    <footer class="flex items-center justify-between gap-gutter-sm pt-2 border-t border-light-outline-variant/40">
-      <span class="font-mono text-mono-sm text-light-on-surface-variant truncate">${esc(p.barcode) || '<span class="font-body text-body-sm">No barcode</span>'}</span>
-      <div class="flex items-center gap-gutter-sm shrink-0">
-        <button type="button" data-act="step-stock" data-id="${p.id}" data-d="-1" aria-label="Decrease stock" class="w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface flex items-center justify-center hover:bg-light-surface-container-high">${icon('remove', 'text-title-md')}</button>
-        <button type="button" data-act="restock" data-id="${p.id}" aria-label="Set stock" class="font-title text-title-md text-light-on-surface min-w-[36px] text-center tabular-nums" data-stock="${p.id}">${nf.format(p.stock)}</button>
-        <button type="button" data-act="step-stock" data-id="${p.id}" data-d="1" aria-label="Increase stock" class="w-10 h-10 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center hover:bg-light-primary-container">${icon('add', 'text-title-md')}</button>
-      </div>
-    </footer></article>`;
+  const mrp = p.mrp && p.mrp !== p.price ? ` · <span class="line-through decoration-ink-2/50">MRP ${rs(p.mrp)}</span>` : '';
+  const numCls = st === 'out' ? 'text-red' : st === 'low' ? 'text-amber' : 'text-ink';
+  return `<article class="px-3 py-2.5 flex items-center justify-between gap-2">
+    <button type="button" data-act="edit-product" data-id="${p.id}" class="text-left min-w-0 flex-1" aria-label="${esc(p.name)} badlo">
+      <span class="block font-medium leading-snug">${esc(p.name)}</span>
+      <span class="block text-xs text-ink-2 tabular-nums">${rs(p.price)}/${esc(p.unit)}${mrp}${st === 'out' ? ' · <span class="text-red font-semibold">khatam</span>' : st === 'low' ? ' · <span class="text-amber font-semibold">kam hai</span>' : ''}</span>
+    </button>
+    <div class="flex items-center shrink-0 rounded border border-line bg-paper">
+      <button type="button" data-act="step-stock" data-id="${p.id}" data-d="-1" aria-label="Stock ek kam" class="w-9 h-9 flex items-center justify-center text-ink-2 active:bg-line">${icon('remove', 'text-[18px]')}</button>
+      <button type="button" data-act="restock" data-id="${p.id}" aria-label="Stock likho" class="min-w-[38px] h-9 px-1 font-semibold tabular-nums ${numCls} border-x border-line" data-stock="${p.id}">${nf.format(p.stock)}</button>
+      <button type="button" data-act="step-stock" data-id="${p.id}" data-d="1" aria-label="Stock ek zyada" class="w-9 h-9 flex items-center justify-center text-pen active:bg-line">${icon('add', 'text-[18px]')}</button>
+    </div></article>`;
 }
 
 /* Invoice */
 function viewInvoice() {
   return `
-    <section aria-label="Add items to invoice" class="flex flex-col gap-gutter-md">
+    <section aria-label="Bill me saamaan jodo" class="flex flex-col gap-2">
       <div class="relative">
-        <form data-form="bill-search" role="search" class="w-full flex items-center gap-gutter-sm px-gutter-lg min-h-[48px] rounded-md bg-light-surface-container-lowest shadow-sm border border-light-outline-variant/50 focus-within:border-light-primary focus-within:ring-1 focus-within:ring-light-primary">
-          ${icon('add_shopping_cart', 'text-title-lg text-light-on-surface-variant')}
-          <input id="bill-search" data-input="bill-search" type="search" autocomplete="off" enterkeyhint="done" aria-label="Add item to bill" placeholder="Add item by name or barcode..." class="w-full bg-transparent border-none p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:ring-0">
-          <a href="#/scan?mode=bill" aria-label="Scan barcode to add" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-light-primary hover:bg-light-surface-container-low">${icon('qr_code_scanner')}</a>
+        <form data-form="bill-search" role="search" class="field flex items-center gap-2 pr-1">
+          ${icon('add', 'text-[20px] text-ink-2')}
+          <input id="bill-search" data-input="bill-search" type="search" autocomplete="off" enterkeyhint="done" aria-label="Saamaan jodo" placeholder="Saamaan ka naam ya barcode…" class="w-full bg-transparent border-none p-0 text-base focus:ring-0 placeholder:text-ink-2/60">
+          <a href="#/scan?mode=bill" aria-label="Scan karke jodo" class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-pen active:bg-line">${icon('barcode_scanner')}</a>
         </form>
-        <div id="suggest" class="absolute left-0 right-0 top-[52px] z-10 rounded-md bg-light-surface-container-lowest shadow-sm border border-light-outline-variant/50 overflow-hidden hidden"></div>
+        <div id="suggest" class="absolute left-0 right-0 top-[52px] z-10 block-card overflow-hidden hidden divide-y divide-line shadow-[0_8px_24px_rgba(30,27,22,0.12)]"></div>
       </div>
-      <div class="flex items-center justify-between gap-gutter-sm" id="inv-meta"></div>
+      <div class="flex items-center justify-between gap-2" id="inv-meta"></div>
     </section>
-    <section id="bill-items" aria-label="Bill items" class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md"></section>
-    <section id="bill-pay" aria-label="Payment and total" class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md"></section>`;
+    <section id="bill-items" aria-label="Bill ka saamaan" class="block-card -mt-3"></section>
+    <section id="bill-pay" aria-label="Payment" class="flex flex-col gap-3 -mt-2"></section>`;
 }
 
 function renderInvoiceParts() {
   const c = state.cart;
   $('#inv-meta').innerHTML = `
-    <button type="button" data-act="edit-customer" class="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-full bg-light-surface-container-lowest text-light-on-surface shadow-sm hover:bg-light-surface-container-low min-w-0">
-      ${icon(c.customer ? 'person' : 'person_add', 'text-title-md text-light-primary')}
-      <span class="font-label text-label-md truncate">${c.customer ? esc(c.customer.name) : 'Walk-in Customer'}</span>
+    <button type="button" data-act="edit-customer" class="btn-text min-w-0">
+      ${icon(c.customer ? 'person' : 'person_add', 'text-[19px]')}
+      <span class="truncate">${c.customer ? esc(c.customer.name) : 'Grahak ka naam'}</span>
     </button>
-    <span class="font-mono text-mono-sm text-light-on-surface-variant">#INV-${state.seq}</span>`;
+    <span class="font-mono text-mono-sm text-ink-2">#${state.seq}</span>`;
 
-  const lines = c.items.map((it, i) => {
+  const lines = c.items.map((it) => {
     const p = it.pid ? product(it.pid) : null;
-    const warn = p && it.qty > p.stock ? `<p class="font-label text-label-sm text-warning tabular-nums">Stock me sirf ${nf.format(Math.max(0, p.stock))}</p>` : '';
-    return `<div class="flex items-center justify-between gap-gutter-sm ${i ? 'pt-gutter-sm border-t border-light-outline-variant/30' : ''}">
+    const warn = p && it.qty > p.stock ? `<span class="block text-xs font-semibold text-amber tabular-nums">Stock me sirf ${nf.format(Math.max(0, p.stock))}</span>` : '';
+    return `<div class="px-3 py-2.5 flex items-center justify-between gap-2">
       <div class="min-w-0">
-        <p class="font-label text-label-lg text-light-on-surface">${esc(it.name)}</p>
-        <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">${rs(it.price)} × ${nf.format(it.qty)}</p>${warn}
+        <span class="block font-medium leading-snug">${esc(it.name)}</span>
+        <span class="block text-xs text-ink-2 tabular-nums">${rs(it.price)} × ${nf.format(it.qty)}</span>${warn}
       </div>
-      <div class="flex items-center gap-gutter-sm shrink-0">
-        <div class="flex items-center gap-1.5 bg-light-surface-container-low rounded-full px-1.5 py-1">
-          <button type="button" data-act="cart-step" data-k="${it.key}" data-d="-1" aria-label="Decrease quantity" class="w-8 h-8 rounded-full bg-light-surface-container-lowest text-light-on-surface flex items-center justify-center">${icon(it.qty <= 1 ? 'delete' : 'remove', 'text-body-md')}</button>
-          <button type="button" data-act="cart-qty" data-k="${it.key}" class="font-label text-label-md min-w-[20px] text-center tabular-nums" aria-label="Set quantity">${nf.format(it.qty)}</button>
-          <button type="button" data-act="cart-step" data-k="${it.key}" data-d="1" aria-label="Increase quantity" class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">${icon('add', 'text-body-md')}</button>
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center rounded border border-line bg-paper">
+          <button type="button" data-act="cart-step" data-k="${it.key}" data-d="-1" aria-label="Ek kam" class="w-8 h-8 flex items-center justify-center ${it.qty <= 1 ? 'text-red' : 'text-ink-2'}">${icon(it.qty <= 1 ? 'delete' : 'remove', 'text-[17px]')}</button>
+          <button type="button" data-act="cart-qty" data-k="${it.key}" class="min-w-[28px] h-8 font-semibold tabular-nums border-x border-line" aria-label="Kitne">${nf.format(it.qty)}</button>
+          <button type="button" data-act="cart-step" data-k="${it.key}" data-d="1" aria-label="Ek aur" class="w-8 h-8 flex items-center justify-center text-pen">${icon('add', 'text-[17px]')}</button>
         </div>
-        <span class="font-title text-title-md text-light-on-surface min-w-[56px] text-right tabular-nums">${rs(it.price * it.qty)}</span>
+        <span class="font-semibold min-w-[58px] text-right tabular-nums">${rs(it.price * it.qty)}</span>
       </div></div>`;
   }).join('');
 
-  $('#bill-items').innerHTML = `
-    <div class="flex items-center justify-between pb-gutter-sm border-b border-light-outline-variant/40">
-      <h2 class="font-title text-title-md text-light-on-surface">Bill Items</h2>
-      ${c.items.length ? `<button type="button" data-act="clear-cart" class="font-label text-label-md text-light-error min-h-[32px]">Clear</button>` : '<span class="font-label text-label-sm text-light-on-surface-variant">Qty &amp; Amount</span>'}
+  $('#bill-items').innerHTML = c.items.length ? `
+    <div class="px-3 py-2 flex items-center justify-between text-xs text-ink-2 border-b border-line">
+      <span>Saamaan</span>
+      <button type="button" data-act="clear-cart" class="font-semibold text-red min-h-[28px]">Sab hatao</button>
     </div>
-    ${lines || `<div class="py-gutter-lg flex flex-col items-center text-center gap-gutter-sm">
-      <span class="text-light-on-surface-variant">${icon('shopping_basket', 'text-headline-lg')}</span>
-      <p class="font-body text-body-md text-light-on-surface-variant">Bill khaali hai. Upar item search karo ya barcode scan karo.</p>
-      <a href="#/scan?mode=bill" class="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-full bg-light-primary text-light-on-primary">${icon('qr_code_scanner', 'text-title-md')}<span class="font-label text-label-md">Scan Item</span></a></div>`}`;
+    <div class="divide-y divide-line">${lines}</div>` : `
+    <div class="px-4 py-8 text-center">
+      <p class="font-semibold">Bill khaali hai</p>
+      <p class="text-sm text-ink-2 mt-0.5">Upar naam likho ya barcode scan karo.</p>
+      <a href="#/scan?mode=bill" class="btn-line mt-3 min-h-[44px]">${icon('barcode_scanner', 'text-[20px]')}Scan karo</a></div>`;
 
   const t = cartTotals();
-  const modeBtn = (m) => `<button type="button" data-act="set-mode" data-v="${m}" aria-pressed="${c.mode === m}" class="flex-1 py-2 px-3 min-h-[40px] rounded-full ${c.mode === m ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-container text-light-on-surface-variant'} text-center transition-colors duration-state-change ease-state-change"><span class="font-label text-label-md">${m}</span></button>`;
+  const modeBtn = (m) => `<button type="button" data-act="set-mode" data-v="${m}" aria-pressed="${c.mode === m}" class="flex-1 min-h-[42px] rounded-sm text-base ${c.mode === m ? (m === 'Udhar' ? 'bg-red text-white font-semibold' : 'bg-ink text-paper font-semibold') : 'text-ink-2 font-medium'}">${MODE[m]}</button>`;
   const dis = !c.items.length ? 'disabled' : '';
   $('#bill-pay').innerHTML = `
-    <div class="flex items-center gap-gutter-sm">${['UPI', 'Cash', 'Udhar'].map(modeBtn).join('')}</div>
-    <div class="flex flex-col gap-gutter-xs pt-gutter-sm border-t border-light-outline-variant/40">
-      <div class="flex items-center justify-between">
-        <span class="font-body text-body-md text-light-on-surface-variant tabular-nums">Subtotal (${nf.format(t.units)} units)</span>
-        <span class="font-body text-body-md text-light-on-surface tabular-nums">${rs(t.subtotal)}</span>
+    <div class="flex flex-col gap-1 px-1 tabular-nums">
+      <div class="flex items-center justify-between text-sm text-ink-2"><span>Jod (${pl(t.units, 'item')})</span><span>${rs(t.subtotal)}</span></div>
+      <div class="flex items-center justify-between text-sm">
+        <button type="button" data-act="edit-discount" class="font-semibold text-pen min-h-[30px] disabled:text-ink-2/50" ${dis}>${t.discount ? 'Chhoot' : '+ Chhoot do'}</button>
+        <span class="text-green">${t.discount ? '− ' + rs(t.discount) : ''}</span>
       </div>
-      <div class="flex items-center justify-between">
-        <button type="button" data-act="edit-discount" class="font-body text-body-md text-light-primary min-h-[32px]" ${dis}>${t.discount ? 'Discount' : '+ Add discount'}</button>
-        <span class="font-body text-body-md text-light-on-surface tabular-nums">${t.discount ? '− ' + rs(t.discount) : ''}</span>
-      </div>
-      <div class="flex items-center justify-between">
-        <span class="font-title text-title-lg text-light-on-surface">Grand Total</span>
-        <span class="font-headline text-headline-lg-mobile text-light-primary tabular-nums">${rs(t.total)}</span>
+      <div class="flex items-baseline justify-between pt-1.5 border-t border-dashed border-line-strong">
+        <span class="text-h2">Kul</span><span class="text-amount-lg tabular-nums">${rs(t.total)}</span>
       </div>
     </div>
-    ${c.mode === 'UPI' && c.items.length ? `<button type="button" data-act="show-qr" class="inline-flex items-center justify-center gap-2 min-h-[44px] rounded bg-light-surface-container text-light-on-surface hover:bg-light-surface-container-high">${icon('qr_code_2', 'text-title-md')}<span class="font-label text-label-lg">Show UPI QR for ${rs(t.total)}</span></button>` : ''}
-    <div class="grid grid-cols-3 gap-gutter-sm">
-      <button type="button" data-act="bill-save" ${dis} class="col-span-1 inline-flex items-center justify-center min-h-[48px] px-3 py-3 rounded bg-light-secondary-container text-light-on-secondary-container hover:opacity-90 disabled:opacity-50"><span class="font-label text-label-lg">Save</span></button>
-      <button type="button" data-act="bill-generate" ${dis} class="col-span-2 inline-flex items-center justify-center gap-2 min-h-[48px] px-4 py-3 rounded bg-light-primary text-light-on-primary shadow-sm hover:bg-light-primary-container active:scale-[0.98] transition-transform duration-state-change ease-state-change disabled:opacity-50">${icon('share')}<span class="font-label text-label-lg">Generate Bill</span></button>
+    <div class="flex gap-1 p-1 rounded bg-card border border-line" role="group" aria-label="Payment kaise">${['UPI', 'Cash', 'Udhar'].map(modeBtn).join('')}</div>
+    ${c.mode === 'UPI' && c.items.length ? `<button type="button" data-act="show-qr" class="btn-text justify-center">${icon('qr_code_2', 'text-[20px]')}Grahak ko QR dikhao</button>` : ''}
+    ${c.mode === 'Udhar' && !c.customer?.name ? `<p class="text-sm text-red -mt-1">Udhar ke liye grahak ka naam zaroori hai.</p>` : ''}
+    <div class="grid grid-cols-[auto_1fr] gap-2">
+      <button type="button" data-act="bill-save" ${dis} class="btn-line px-5">Save</button>
+      <button type="button" data-act="bill-generate" ${dis} class="btn-pen">${icon('send', 'text-[20px]')}Bill banao aur bhejo</button>
     </div>`;
   renderHeader();
 }
@@ -501,11 +463,11 @@ function renderSuggest() {
   const ql = q.toLowerCase();
   const hits = state.products.filter((p) => p.name.toLowerCase().includes(ql) || normCode(p.barcode).includes(ql)).slice(0, 6);
   box.innerHTML = hits.map((p) => `
-    <button type="button" data-act="cart-add" data-id="${p.id}" class="w-full text-left px-gutter-lg py-gutter-md min-h-[48px] flex items-center justify-between gap-gutter-sm hover:bg-light-surface-container-low border-b border-light-outline-variant/30">
-      <span class="min-w-0"><span class="block font-label text-label-lg text-light-on-surface truncate">${esc(p.name)}</span>
-      <span class="block font-body text-body-sm ${p.stock <= 0 ? 'text-light-error' : 'text-light-on-surface-variant'} tabular-nums">${p.stock <= 0 ? 'Out of stock' : nf.format(p.stock) + ' in stock'}</span></span>
-      <span class="font-title text-title-md text-light-primary tabular-nums">${rs(p.price)}</span></button>`).join('')
-    + `<button type="button" data-act="custom-item" data-v="${esc(q)}" class="w-full text-left px-gutter-lg py-gutter-md min-h-[48px] flex items-center gap-gutter-sm text-light-primary hover:bg-light-surface-container-low">${icon('add_circle', 'text-title-md')}<span class="font-label text-label-lg truncate">Add “${esc(q)}” as loose item</span></button>`;
+    <button type="button" data-act="cart-add" data-id="${p.id}" class="w-full text-left px-3 py-2.5 min-h-[48px] flex items-center justify-between gap-2 active:bg-paper">
+      <span class="min-w-0"><span class="block font-medium truncate">${esc(p.name)}</span>
+      <span class="block text-xs tabular-nums ${p.stock <= 0 ? 'text-red font-semibold' : 'text-ink-2'}">${p.stock <= 0 ? 'Khatam' : nf.format(p.stock) + ' ' + esc(p.unit) + ' hai'}</span></span>
+      <span class="font-semibold tabular-nums">${rs(p.price)}</span></button>`).join('')
+    + `<button type="button" data-act="custom-item" data-v="${esc(q)}" class="w-full text-left px-3 py-2.5 min-h-[48px] flex items-center gap-2 text-pen active:bg-paper">${icon('edit_note', 'text-[20px]')}<span class="font-semibold truncate">“${esc(q)}” khula saamaan jodo</span></button>`;
   box.classList.remove('hidden');
 }
 
@@ -521,31 +483,31 @@ function addToCart(p, qty = 1) {
 function viewBills() {
   if (ui.query.f) { ui.billsFilter = ui.query.f; ui.query.f = null; }
   return `
-    <section class="flex flex-col gap-gutter-md">
-      <form role="search" onsubmit="return false;" class="w-full flex items-center gap-gutter-sm px-gutter-lg min-h-[48px] rounded-md bg-light-surface-container-lowest shadow-sm border border-light-outline-variant/50 focus-within:border-light-primary focus-within:ring-1 focus-within:ring-light-primary">
-        ${icon('search', 'text-title-lg text-light-on-surface-variant')}
-        <input data-input="bills-search" type="search" value="${esc(ui.billsQuery)}" aria-label="Search bills" placeholder="Bill number ya customer naam..." class="w-full bg-transparent border-none p-0 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:ring-0">
+    <section class="flex flex-col gap-1">
+      <form role="search" onsubmit="return false;" class="field flex items-center gap-2">
+        ${icon('search', 'text-[20px] text-ink-2')}
+        <input data-input="bills-search" type="search" value="${esc(ui.billsQuery)}" aria-label="Bill dhoondho" placeholder="Bill number ya grahak ka naam…" class="w-full bg-transparent border-none p-0 text-base focus:ring-0 placeholder:text-ink-2/60">
       </form>
-      <div id="bills-chips" class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar pb-1"></div>
+      <div id="bills-chips" class="flex items-center gap-4 overflow-x-auto no-scrollbar border-b border-line"></div>
     </section>
-    <section id="bills-list" class="flex flex-col gap-gutter-lg"></section>`;
+    <section id="bills-list" class="flex flex-col gap-5 -mt-1"></section>`;
 }
 
 function renderBillsParts() {
   const all = activeBills();
   const pending = all.filter((b) => b.mode === 'Udhar' && !b.paid);
-  $('#bills-chips').innerHTML = chip('All', ui.billsFilter === 'all', 'bills-filter', 'all')
-    + chip('Today', ui.billsFilter === 'today', 'bills-filter', 'today')
-    + chip(`Udhar baaki (${pending.length})`, ui.billsFilter === 'udhar', 'bills-filter', 'udhar');
+  $('#bills-chips').innerHTML = chip('Sab', ui.billsFilter === 'all', 'bills-filter', 'all')
+    + chip('Aaj', ui.billsFilter === 'today', 'bills-filter', 'today')
+    + chip(`Udhar baaki <span class="tabular-nums ${pending.length ? 'text-red' : ''}">${pending.length}</span>`, ui.billsFilter === 'udhar', 'bills-filter', 'udhar');
   const q = ui.billsQuery.trim().toLowerCase();
   const today = dayKey(Date.now());
   const list = all.filter((b) => {
     if (ui.billsFilter === 'today' && dayKey(b.ts) !== today) return false;
     if (ui.billsFilter === 'udhar' && !(b.mode === 'Udhar' && !b.paid)) return false;
     if (!q) return true;
-    return String(b.no).includes(q) || (b.customer?.name || 'walk-in').toLowerCase().includes(q);
+    return String(b.no).includes(q) || (b.customer?.name || 'bina naam').toLowerCase().includes(q);
   }).sort((a, b) => b.ts - a.ts);
-  if (!list.length) { $('#bills-list').innerHTML = emptyBox('receipt_long', 'Koi bill nahi', ui.billsFilter === 'udhar' ? 'Koi udhar baaki nahi hai.' : 'Bills yahan dikhenge.'); return; }
+  if (!list.length) { $('#bills-list').innerHTML = emptyNote('Koi bill nahi', ui.billsFilter === 'udhar' ? 'Kisi ka udhar baaki nahi hai.' : 'Bill banate hi yahan dikhenge.'); return; }
   const groups = [];
   list.forEach((b) => {
     const k = dayKey(b.ts);
@@ -554,20 +516,20 @@ function renderBillsParts() {
     g.bills.push(b);
   });
   $('#bills-list').innerHTML = groups.map((g) => `
-    <div class="flex flex-col gap-gutter-sm">
-      <div class="flex items-center justify-between">
-        <h2 class="font-title text-title-md text-light-on-surface">${dayLabel(g.ts)}</h2>
-        <span class="font-label text-label-md text-light-on-surface-variant tabular-nums">${pl(g.bills.length, 'bill')} • ${rs(g.bills.reduce((s, b) => s + b.total, 0))}</span>
+    <div>
+      <div class="flex items-baseline justify-between mb-1.5 px-0.5">
+        <h2 class="text-h2">${dayLabel(g.ts)}</h2>
+        <span class="text-sm text-ink-2 tabular-nums">${pl(g.bills.length, 'bill')} · <span class="font-semibold text-ink">${rs(g.bills.reduce((s, b) => s + b.total, 0))}</span></span>
       </div>
-      ${g.bills.map(billRow).join('')}
+      <div class="block-card divide-y divide-line overflow-hidden">${g.bills.map(billRow).join('')}</div>
     </div>`).join('');
 }
 
 /* Settings */
 function field(label, name, value, attrs = '') {
-  return `<label class="flex flex-col gap-gutter-xs">
-    <span class="font-label text-label-md text-light-on-surface-variant">${label}</span>
-    <input name="${name}" value="${esc(value)}" ${attrs} class="w-full min-h-[48px] rounded bg-light-surface-container-lowest border border-light-outline-variant/60 px-gutter-md font-body text-body-lg text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+  return `<label class="flex flex-col gap-1">
+    <span class="lbl">${label}</span>
+    <input name="${name}" value="${esc(value)}" ${attrs} class="field">
   </label>`;
 }
 
@@ -576,53 +538,56 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 
 function viewSettings() {
   const s = state.shop;
+  const raw = String(cloud.user?.user_metadata?.phone || cloud.user?.phone || '').replace(/\D/g, '').slice(-10);
+  const phone = raw.length === 10 ? `+91 ${raw.slice(0, 5)} ${raw.slice(5)}` : '';
   return `
-    <form data-form="settings" class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-      <h2 class="font-title text-title-md text-light-on-surface">Dukaan ki details</h2>
-      ${field('Shop name', 'name', s.name, 'required maxlength="60"')}
-      ${field('Counter / tagline', 'counter', s.counter, 'maxlength="40"')}
-      ${field('Phone (bill pe dikhega)', 'phone', s.phone, 'type="tel" inputmode="tel" maxlength="15"')}
-      ${field('Address', 'address', s.address, 'maxlength="120"')}
-      ${field('UPI ID (QR ke liye)', 'upi', s.upi, 'placeholder="gupta@upi" autocapitalize="off" autocomplete="off"')}
-      ${field('Low stock alert (default qty)', 'lowDefault', s.lowDefault, 'type="number" inputmode="numeric" min="0"')}
-      <button type="submit" class="inline-flex items-center justify-center min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg">Save Settings</button>
+    <form data-form="settings" class="flex flex-col gap-3">
+      <h2 class="text-h2">Dukaan</h2>
+      ${field('Dukaan ka naam', 'name', s.name, 'required maxlength="60"')}
+      ${field('Counter / chhoti line (bill pe)', 'counter', s.counter, 'maxlength="40"')}
+      ${field('Phone (bill pe chhapega)', 'phone', s.phone, 'type="tel" inputmode="tel" maxlength="15"')}
+      ${field('Pata', 'address', s.address, 'maxlength="120"')}
+      ${field('UPI ID (QR isi pe banega)', 'upi', s.upi, 'placeholder="gupta@okaxis" autocapitalize="off" autocomplete="off"')}
+      ${field('"Kam stock" kab dikhaye (kitne bache ho)', 'lowDefault', s.lowDefault, 'type="number" inputmode="numeric" min="0"')}
+      <button type="submit" class="btn-pen">Save karo</button>
     </form>
 
-    <section class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-      <h2 class="font-title text-title-md text-light-on-surface">Account &amp; Cloud</h2>
-      <div class="flex items-center gap-gutter-md">
-        <div class="w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center">${icon('person', 'text-title-lg', true)}</div>
-        <div class="min-w-0"><p class="font-title text-title-md tabular-nums">${esc(cloud.user?.user_metadata?.phone || (cloud.user?.phone ? '+' + cloud.user.phone : ''))}</p>
-        <p class="font-body text-body-sm text-light-on-surface-variant">Isi number se doosre phone pe login karo, sab data mil jayega</p></div>
+    <section class="flex flex-col gap-3 pt-5 border-t border-line">
+      <h2 class="text-h2">Account</h2>
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p class="font-semibold tabular-nums">${esc(phone)}</p>
+          <p class="text-xs text-ink-2">Doosre phone pe isi number se login karo, poora data wahan bhi aa jayega.</p>
+        </div>
+        <button type="button" data-act="logout" class="btn-text shrink-0">Logout</button>
       </div>
-      <div class="rounded bg-light-surface-container-low px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <div class="block-card px-3 py-2.5 flex items-center justify-between gap-3">
         <div id="sync-line" class="flex flex-col">${syncLine()}</div>
-        <button type="button" data-act="sync-now" class="shrink-0 inline-flex items-center gap-1 min-h-[40px] px-3 rounded-full bg-light-surface-container-lowest text-light-primary shadow-sm">${icon('sync', 'text-title-md')}<span class="font-label text-label-md">Sync</span></button>
+        <button type="button" data-act="sync-now" class="btn-text shrink-0">${icon('sync', 'text-[19px]')}Abhi sync</button>
       </div>
-      <button type="button" data-act="logout" class="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded bg-light-surface-container text-light-on-surface">${icon('logout', 'text-title-md')}<span class="font-label text-label-md">Logout</span></button>
     </section>
 
-    <section class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-      <h2 class="font-title text-title-md text-light-on-surface">Data &amp; Backup</h2>
-      <p class="font-body text-body-sm text-light-on-surface-variant">Data cloud me apne aap save hota hai. Chaho to ek file backup bhi rakh lo.</p>
-      <div class="grid grid-cols-2 gap-gutter-sm">
-        <button type="button" data-act="export" class="inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded bg-light-secondary-container text-light-on-secondary-container">${icon('download', 'text-title-md')}<span class="font-label text-label-md">Backup</span></button>
-        <label class="inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded bg-light-surface-container text-light-on-surface cursor-pointer">${icon('upload', 'text-title-md')}<span class="font-label text-label-md">Restore</span>
+    <section class="flex flex-col gap-3 pt-5 border-t border-line">
+      <h2 class="text-h2">Backup</h2>
+      <p class="text-sm text-ink-2 -mt-2">Data apne aap cloud me jaata hai. Phir bhi chaho to ek file phone me rakh lo.</p>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" data-act="export" class="btn-line">${icon('download', 'text-[20px]')}File banao</button>
+        <label class="btn-line cursor-pointer">${icon('upload', 'text-[20px]')}File se wapas
           <input type="file" accept="application/json,.json" data-input="import" class="sr-only"></label>
       </div>
-      <a href="#/bills" class="inline-flex items-center justify-between min-h-[48px] px-gutter-md rounded bg-light-surface-container-low text-light-on-surface"><span class="font-label text-label-lg">All Bills &amp; Udhar</span>${icon('chevron_right')}</a>
-      ${installEvt ? `<button type="button" data-act="install" class="inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded bg-light-primary text-light-on-primary">${icon('install_mobile', 'text-title-md')}<span class="font-label text-label-lg">Install App on Phone</span></button>` : ''}
-      <button type="button" data-act="wipe" class="min-h-[44px] rounded bg-light-error-container text-light-on-error-container font-label text-label-md">Fresh Start (sab items aur bills mitao)</button>
+      <a href="#/bills" class="block-card px-3 min-h-[48px] flex items-center justify-between"><span class="font-medium">Saare bill aur udhar</span>${icon('chevron_right', 'text-[20px] text-ink-2')}</a>
+      ${installEvt ? `<button type="button" data-act="install" class="btn-pen">${icon('install_mobile', 'text-[20px]')}Phone pe app daalo</button>` : ''}
+      <button type="button" data-act="wipe" class="btn-text justify-center text-red mt-2">Sab mitao, naye sire se shuru karo</button>
     </section>
-    <p class="font-body text-body-sm text-light-on-surface-variant text-center">KiranaKhata v1.1 • Offline-first + Cloud</p>`;
+    <p class="text-xs text-ink-2 text-center pb-2">KiranaKhata 1.2</p>`;
 }
 
 /* ---------------------------------------------------------------- scanner */
 const scan = { stream: null, track: null, detector: null, zx: null, timer: 0, last: '', lastTs: 0, mode: 'bill', qty: 1, pid: null, code: '', torch: false, error: '', canvas: null };
 
 function scanModesHtml() {
-  const mb = (m, label) => `<button type="button" data-act="scan-mode" data-v="${m}" aria-pressed="${scan.mode === m}" class="py-2 px-4 min-h-[40px] rounded-full ${scan.mode === m ? 'bg-light-primary text-light-on-primary' : 'bg-transparent text-light-on-surface-variant'} text-center transition-colors duration-state-change ease-state-change"><span class="font-label text-label-md">${label}</span></button>`;
-  return `<section aria-label="Scanner mode" id="scan-modes" class="grid grid-cols-2 gap-gutter-sm p-1 rounded-full bg-light-surface-container-low">${mb('bill', 'Add to Bill')}${mb('stock', 'Update Stock')}</section>`;
+  const mb = (m, label) => `<button type="button" data-act="scan-mode" data-v="${m}" aria-pressed="${scan.mode === m}" class="flex-1 min-h-[40px] rounded-sm ${scan.mode === m ? 'bg-ink text-paper font-semibold' : 'text-ink-2 font-medium'}">${label}</button>`;
+  return `<section aria-label="Scan kis liye" id="scan-modes" class="flex gap-1 p-1 rounded bg-card border border-line">${mb('bill', 'Bill me jodo')}${mb('stock', 'Stock bharo')}</section>`;
 }
 
 function viewScan() {
@@ -630,32 +595,30 @@ function viewScan() {
   return `
     ${scanModesHtml()}
 
-    <section aria-label="Barcode viewfinder" id="viewfinder" class="relative w-full h-[260px] rounded-lg bg-light-inverse-surface text-light-inverse-on-surface overflow-hidden shadow-sm">
+    <section aria-label="Camera" id="viewfinder" class="relative w-full h-[250px] rounded-lg bg-[#16140f] text-paper overflow-hidden -mt-2">
       <video id="cam" playsinline muted class="absolute inset-0 w-full h-full object-cover"></video>
-      <div class="absolute inset-0 flex flex-col items-center justify-center gap-gutter-md pointer-events-none">
-        <div class="relative w-64 h-36 border-2 border-light-inverse-primary/70 rounded" id="reticle">
-          <div class="laser absolute left-2 right-2 h-0.5 bg-light-primary-container shadow-[0_0_8px_#B84A27]" style="top:50%"></div>
+      <div class="absolute inset-0 flex flex-col items-center justify-center gap-3 pointer-events-none">
+        <div class="relative w-64 h-32 rounded-md border-2 border-white/70" id="reticle">
+          <div class="laser absolute left-2 right-2 h-0.5 bg-[#E5483B] shadow-[0_0_8px_#E5483B]" style="top:50%"></div>
         </div>
-        <p id="cam-msg" class="font-body text-body-sm text-light-inverse-on-surface text-center px-gutter-lg bg-black/30 rounded-full py-1">Point camera at product barcode</p>
+        <p id="cam-msg" class="text-sm text-center px-3 py-0.5 rounded-full bg-black/40">Barcode ko laal line pe rakho</p>
       </div>
-      <div id="cam-off" class="absolute inset-0 hidden flex-col items-center justify-center gap-gutter-md p-gutter-xl text-center bg-light-inverse-surface">
-        <span class="text-light-inverse-primary">${icon('no_photography', 'text-headline-lg')}</span>
-        <p id="cam-err" class="font-body text-body-sm"></p>
-        <button type="button" data-act="cam-start" class="inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded-full bg-light-primary-container text-light-on-primary-container">${icon('photo_camera', 'text-title-md')}<span class="font-label text-label-md">Start Camera</span></button>
+      <div id="cam-off" class="absolute inset-0 hidden flex-col items-center justify-center gap-3 p-6 text-center bg-[#16140f]">
+        <span class="text-paper/70">${icon('no_photography', 'text-[34px]')}</span>
+        <p id="cam-err" class="text-sm"></p>
+        <button type="button" data-act="cam-start" class="inline-flex items-center gap-1.5 px-4 min-h-[44px] rounded bg-paper text-ink font-semibold">${icon('photo_camera', 'text-[20px]')}Camera chalu karo</button>
       </div>
     </section>
 
-    <form data-form="manual-code" class="flex items-center gap-gutter-sm">
-      <div class="flex-1 flex items-center gap-gutter-sm px-gutter-md min-h-[48px] rounded-md bg-light-surface-container-lowest shadow-sm border border-light-outline-variant/50 focus-within:border-light-primary">
-        ${icon('qr_code_2', 'text-title-lg text-light-on-surface-variant')}
-        <input name="code" type="text" inputmode="numeric" autocomplete="off" aria-label="Enter barcode number manually" placeholder="Type barcode (e.g. 8904043901015)" class="w-full bg-transparent border-none p-0 font-mono text-mono-sm text-light-on-surface placeholder:text-light-on-surface-variant/70 focus:ring-0">
-      </div>
-      <button type="submit" class="min-h-[48px] px-4 rounded bg-light-secondary-container text-light-on-secondary-container hover:opacity-90"><span class="font-label text-label-md">Find</span></button>
-    </form>
-
-    <label class="inline-flex items-center justify-center gap-2 min-h-[48px] rounded bg-light-surface-container-lowest text-light-on-surface shadow-sm border border-light-outline-variant/50 cursor-pointer">
-      ${icon('photo_camera', 'text-title-lg text-light-primary')}<span class="font-label text-label-lg">Photo se Scan</span>
-      <input type="file" accept="image/*" capture="environment" data-input="scan-photo" class="sr-only"></label>
+    <div class="grid grid-cols-[1fr_auto] gap-2 -mt-2">
+      <form data-form="manual-code" class="field flex items-center gap-2 pr-1">
+        <input name="code" type="text" inputmode="numeric" autocomplete="off" aria-label="Barcode number" placeholder="Barcode number likho" class="w-full bg-transparent border-none p-0 font-mono text-[14px] focus:ring-0 placeholder:font-sans placeholder:text-ink-2/60">
+        <button type="submit" class="shrink-0 h-10 px-3 rounded-sm font-semibold text-pen active:bg-line">Dhoondho</button>
+      </form>
+      <label class="btn-line cursor-pointer px-3" aria-label="Photo khinch ke scan">
+        ${icon('photo_camera', 'text-[21px]')}Photo
+        <input type="file" accept="image/*" capture="environment" data-input="scan-photo" class="sr-only"></label>
+    </div>
 
     <section id="scan-result" aria-live="polite"></section>`;
 }
@@ -665,15 +628,14 @@ function renderScanResult() {
   if (!box) return;
   const cartN = state.cart.items.length;
   const cartLink = scan.mode === 'bill' && cartN
-    ? `<a href="#/invoice" class="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded bg-light-secondary text-light-on-secondary">${icon('receipt_long', 'text-title-md')}<span class="font-label text-label-lg tabular-nums">Go to Bill • ${cartN} item${cartN === 1 ? '' : 's'} • ${rs(cartTotals().total)}</span></a>` : '';
-  const auto = scan.mode === 'bill' ? `<label class="flex items-center gap-gutter-sm min-h-[40px] font-body text-body-md text-light-on-surface-variant">
-      <input type="checkbox" data-input="auto-add" ${state.autoAdd ? 'checked' : ''} class="w-5 h-5 rounded text-light-primary focus:ring-light-primary"> Scan hote hi bill me jodo (fast billing)</label>` : '';
+    ? `<a href="#/invoice" class="btn-line justify-between px-3"><span class="tabular-nums">Bill dekho · ${pl(cartN, 'item')}</span><span class="tabular-nums font-bold">${rs(cartTotals().total)}</span></a>` : '';
+  const auto = scan.mode === 'bill' ? `<label class="flex items-center gap-2.5 min-h-[40px] text-sm text-ink-2">
+      <input type="checkbox" data-input="auto-add" ${state.autoAdd ? 'checked' : ''} class="w-5 h-5 rounded-sm border-line-strong text-pen focus:ring-pen"> Scan hote hi bill me jod do (bina poochhe)</label>` : '';
 
   const p = scan.pid ? product(scan.pid) : null;
   if (!scan.code) {
-    box.innerHTML = `<div class="flex flex-col gap-gutter-md">${auto}<div class="rounded-md bg-light-surface-container-low p-gutter-lg flex items-center gap-gutter-md">
-      <span class="text-light-on-surface-variant">${icon('barcode_reader', 'text-headline-lg-mobile')}</span>
-      <p class="font-body text-body-md text-light-on-surface-variant">${scan.mode === 'bill' ? 'Item scan karo, wo bill me jud jayega.' : 'Item scan karo aur naya stock jodo.'}</p></div>${cartLink}</div>`;
+    box.innerHTML = `<div class="flex flex-col gap-3">${auto}
+      <p class="text-sm text-ink-2">${scan.mode === 'bill' ? 'Jo saamaan scan karoge, wo bill me judta jayega.' : 'Naya maal aaya? Scan karo aur ginti badhao.'}</p>${cartLink}</div>`;
     return;
   }
   if (!p) {
@@ -681,48 +643,46 @@ function renderScanResult() {
     const f = lk && lk.data;
     let info;
     if (lk && lk.loading) {
-      info = `<div class="flex items-center gap-gutter-sm text-light-on-surface-variant">${icon('travel_explore', 'text-title-md')}<span class="font-body text-body-md">Catalog me naam aur MRP dhoondh raha hoon…</span></div>`;
+      info = `<p class="text-sm text-ink-2">Naam aur MRP dhoondh rahe hain…</p>`;
     } else if (f && f.source === 'catalog') {
-      info = `<div class="rounded bg-success-container text-on-success-container p-gutter-md flex flex-col gap-gutter-xs">
-        <span class="font-label text-label-sm">${icon('verified', 'text-label-lg', true)} KiranaKhata catalog me mila</span>
-        <span class="font-title text-title-md">${esc(f.name)}</span>
-        <span class="font-body text-body-md tabular-nums">${f.mrp != null ? 'MRP ' + rs(f.mrp) : 'MRP nahi pata'}${f.unit ? ' • ' + esc(f.unit) : ''}</span></div>
-        <p class="font-body text-body-sm text-light-on-surface-variant">Bas apna rate aur stock check karke Save karo.</p>`;
+      info = `<div class="rounded bg-green-soft px-3 py-2.5">
+        <p class="text-xs font-semibold text-green">Doosri dukaanon ne ye pehle joda hai</p>
+        <p class="font-semibold">${esc(f.name)}</p>
+        <p class="text-sm tabular-nums">${f.mrp != null ? 'MRP ' + rs(f.mrp) : 'MRP pata nahi'}${f.unit ? ' · ' + esc(f.unit) : ''}</p></div>
+        <p class="text-sm text-ink-2">Apna rate aur stock dekh ke save kar do.</p>`;
     } else if (f) {
-      info = `<div class="rounded bg-light-surface-container-low p-gutter-md flex flex-col gap-gutter-xs">
-        <span class="font-label text-label-sm text-light-on-surface-variant">${icon('public', 'text-label-lg')} Naam online mila</span>
-        <span class="font-title text-title-md">${esc(f.name)}</span></div>
-        <p class="font-body text-body-sm text-light-on-surface-variant">Rate (MRP) daal ke Save karo. Agli baar sab dukaanon ko ye apne aap milega.</p>`;
+      info = `<div class="rounded bg-paper border border-line px-3 py-2.5">
+        <p class="text-xs font-semibold text-ink-2">Internet pe naam mila</p>
+        <p class="font-semibold">${esc(f.name)}</p></div>
+        <p class="text-sm text-ink-2">Rate daal ke save karo. Agli baar baaki dukaanon ko bhi ye naam mil jayega.</p>`;
     } else {
-      info = `<p class="font-body text-body-sm text-light-on-surface-variant">Ye item abhi inventory me nahi hai. Ek baar naam aur rate daal do, agli baar seedha bill me judega.</p>`;
+      info = `<p class="text-sm text-ink-2">Ye saamaan abhi list me nahi hai. Ek baar naam aur rate daal do, agli baar seedha bill me judega.</p>`;
     }
-    box.innerHTML = `<div class="flex flex-col gap-gutter-md">${auto}<div class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-      <div>${badge('Not in inventory', 'error')}
-        <h2 class="font-title text-title-lg text-light-on-surface mt-1.5">Barcode scan ho gaya ✓</h2>
-        <p class="font-mono text-mono-sm text-light-on-surface-variant">SKU ${esc(scan.code)}</p></div>
+    box.innerHTML = `<div class="flex flex-col gap-3">${auto}<div class="block-card p-3 flex flex-col gap-3">
+      <div><p class="text-xs font-semibold text-red">List me nahi hai</p>
+        <p class="font-mono text-[15px]">${esc(scan.code)}</p></div>
       ${info}
-      <button type="button" data-act="add-product" data-code="${esc(scan.code)}" ${lk && lk.loading ? 'disabled' : ''} class="inline-flex items-center justify-center gap-2 min-h-[48px] rounded bg-light-primary text-light-on-primary disabled:opacity-60">${icon('add_box')}<span class="font-label text-label-lg">${f ? 'Add to Inventory' : 'Add New Item'}</span></button>
+      <button type="button" data-act="add-product" data-code="${esc(scan.code)}" ${lk && lk.loading ? 'disabled' : ''} class="btn-pen">${icon('add', 'text-[20px]')}List me jodo</button>
     </div>${cartLink}</div>`;
     return;
   }
   const st = stockStatus(p);
-  const b = st === 'out' ? badge('Matched • Out of stock', 'error') : st === 'low' ? badge(`Matched • ${nf.format(p.stock)} in stock`, 'warning') : badge(`Matched • ${nf.format(p.stock)} in stock`);
-  const cta = scan.mode === 'bill' ? `Add to Bill (${rs(p.price * scan.qty)})` : `Add +${nf.format(scan.qty)} to Stock`;
-  box.innerHTML = `<div class="flex flex-col gap-gutter-md">${auto}
-    <div class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-      <div class="flex items-start justify-between gap-gutter-sm">
-        <div class="min-w-0">${b}
-          <h2 class="font-title text-title-lg text-light-on-surface mt-1.5">${esc(p.name)}</h2>
-          <p class="font-mono text-mono-sm text-light-on-surface-variant">SKU ${esc(p.barcode || scan.code)}</p></div>
-        <p class="font-headline text-headline-md text-light-primary tabular-nums shrink-0">${rs(p.price)}</p>
+  const cta = scan.mode === 'bill' ? `Bill me jodo · ${rs(p.price * scan.qty)}` : `Stock me +${nf.format(scan.qty)} jodo`;
+  box.innerHTML = `<div class="flex flex-col gap-3">${auto}
+    <div class="block-card p-3 flex flex-col gap-3">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <p class="font-semibold text-[17px] leading-snug">${esc(p.name)}</p>
+          <p class="text-xs tabular-nums"><span class="${st === 'out' ? 'text-red font-semibold' : st === 'low' ? 'text-amber font-semibold' : 'text-ink-2'}">${stockText(p)}</span> <span class="font-mono text-ink-2">· ${esc(p.barcode || scan.code)}</span></p></div>
+        <p class="text-amount-lg tabular-nums shrink-0">${rs(p.price)}</p>
       </div>
-      <div class="flex items-center justify-between gap-gutter-md pt-gutter-sm border-t border-light-outline-variant/40">
-        <div class="flex items-center gap-gutter-sm bg-light-surface-container-low rounded-full px-2 py-1">
-          <button type="button" data-act="scan-step" data-d="-1" aria-label="Decrease scan quantity" class="w-8 h-8 rounded-full bg-light-surface-container-lowest text-light-on-surface flex items-center justify-center">${icon('remove', 'text-title-md')}</button>
-          <span class="font-title text-title-md min-w-[24px] text-center tabular-nums">${nf.format(scan.qty)}</span>
-          <button type="button" data-act="scan-step" data-d="1" aria-label="Increase scan quantity" class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center">${icon('add', 'text-title-md')}</button>
+      <div class="flex items-center gap-2">
+        <div class="flex items-center rounded border border-line bg-paper">
+          <button type="button" data-act="scan-step" data-d="-1" aria-label="Ek kam" class="w-11 h-11 flex items-center justify-center text-ink-2">${icon('remove', 'text-[19px]')}</button>
+          <span class="min-w-[32px] text-center font-semibold tabular-nums">${nf.format(scan.qty)}</span>
+          <button type="button" data-act="scan-step" data-d="1" aria-label="Ek aur" class="w-11 h-11 flex items-center justify-center text-pen">${icon('add', 'text-[19px]')}</button>
         </div>
-        <button type="button" data-act="scan-commit" class="flex-1 inline-flex items-center justify-center min-h-[48px] px-4 py-3 rounded bg-light-primary text-light-on-primary shadow-sm hover:bg-light-primary-container"><span class="font-label text-label-lg tabular-nums">${cta}</span></button>
+        <button type="button" data-act="scan-commit" class="btn-pen flex-1 tabular-nums">${cta}</button>
       </div>
     </div>${cartLink}</div>`;
 }
@@ -740,7 +700,7 @@ async function startCamera() {
   const off = $('#cam-off');
   if (off) { off.classList.add('hidden'); off.classList.remove('flex'); }
   if (!navigator.mediaDevices?.getUserMedia) {
-    showCamOff(location.protocol === 'https:' || location.hostname === 'localhost' ? 'Is browser me live camera nahi chalta. "Photo se Scan" dabao ya barcode type karo.' : 'Camera ke liye app ko https link se kholo. Abhi barcode type kar sakte ho.');
+    showCamOff(location.protocol === 'https:' || location.hostname === 'localhost' ? 'Is browser me live camera nahi chalta. "Photo" dabao ya barcode number likho.' : 'Camera ke liye app ko https link se kholo. Abhi barcode number likh sakte ho.');
     return;
   }
   try {
@@ -765,7 +725,7 @@ async function startCamera() {
     loopScan();
   } catch (err) {
     const denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
-    showCamOff(denied ? 'Camera permission nahi mili. Chrome me address bar ke 🔒 pe tap karke Camera "Allow" karo, ya "Photo se Scan" use karo.' : 'Camera nahi khul paya. "Photo se Scan" dabao ya barcode number type karo.');
+    showCamOff(denied ? 'Camera ki permission nahi mili. Chrome me upar 🔒 pe tap karke Camera "Allow" karo, ya "Photo" use karo.' : 'Camera nahi khul paya. "Photo" dabao ya barcode number likho.');
   }
 }
 
@@ -857,7 +817,7 @@ function loopScan() {
 
 // Fallback that works on every phone: take a normal photo with the camera app and read it.
 async function scanPhoto(file) {
-  camMsg('Photo padh raha hoon…');
+  camMsg('Photo padh rahe hain…');
   try {
     await setupDecoder();
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
@@ -877,9 +837,9 @@ async function scanPhoto(file) {
       }
     }
     if (code) onCode(code, false);
-    else { beep(false); toast('Barcode nahi padha gaya. Barcode ko frame me bada aur saaf rakh ke photo lo.', 3500); }
+    else { beep(false); toast('Barcode padha nahi gaya. Barcode ko bada aur saaf rakh ke photo lo.', 3500); }
   } catch { toast('Photo nahi khul payi'); }
-  camMsg(scan.stream ? 'Barcode ko laal line pe rakho, 15–20 cm door' : 'Point camera at product barcode');
+  camMsg(scan.stream ? 'Barcode ko laal line pe rakho, 15–20 cm door' : 'Barcode ko laal line pe rakho');
 }
 
 function stopCamera() {
@@ -922,7 +882,7 @@ function onCode(raw, fromCamera) {
   }
   if (p && scan.mode === 'bill' && state.autoAdd) {
     addToCart(p, 1);
-    toast(`${p.name} bill me joda • ${rs(cartTotals().total)}`);
+    toast(`${p.name} jod diya · bill ${rs(cartTotals().total)}`);
     renderHeader(); renderNav();
   }
   renderScanResult();
@@ -931,12 +891,12 @@ function onCode(raw, fromCamera) {
 async function toggleTorch() {
   if (!scan.track) { toast('Pehle camera chalu karo'); return; }
   const caps = scan.track.getCapabilities ? scan.track.getCapabilities() : {};
-  if (!caps.torch) { toast('Is phone me torch control nahi hai'); return; }
+  if (!caps.torch) { toast('Is phone me torch ka control nahi milta'); return; }
   try {
     scan.torch = !scan.torch;
     await scan.track.applyConstraints({ advanced: [{ torch: scan.torch }] });
     renderHeader();
-  } catch { scan.torch = false; toast('Torch on nahi hua'); }
+  } catch { scan.torch = false; toast('Torch nahi jali'); }
 }
 
 /* ---------------------------------------------------------------- sheets */
@@ -946,65 +906,63 @@ function productSheet(p, presetCode, prefill) {
   p = p || { name: pre.name || '', category: pre.category || '', mrp: pre.mrp ?? '', price: pre.mrp ?? '', stock: '', unit: pre.unit || 'pack', barcode: presetCode || '', low: null };
   const units = ['pack', 'pouch', 'kg', 'g', 'litre', 'piece', 'bottle', 'box', 'dozen'];
   const body = `
-    <form data-form="product" data-id="${isNew ? '' : p.id}" class="flex flex-col gap-gutter-md">
-      ${field('Item name *', 'name', p.name, `required maxlength="80" placeholder="e.g. Aashirvaad Atta 5kg" ${isNew ? 'autofocus' : ''}`)}
-      <label class="flex flex-col gap-gutter-xs">
-        <span class="font-label text-label-md text-light-on-surface-variant">Category</span>
-        <input name="category" list="cat-list" value="${esc(p.category)}" maxlength="40" placeholder="Atta & Dal" class="w-full min-h-[48px] rounded bg-light-surface-container-lowest border border-light-outline-variant/60 px-gutter-md font-body text-body-lg focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-        <datalist id="cat-list">${[...new Set([...CATEGORIES, ...state.products.map((x) => x.category)])].filter(Boolean).map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-      </label>
-      <div class="grid grid-cols-2 gap-gutter-md">
-        ${field('Selling price ₹ *', 'price', p.price, 'required type="number" inputmode="decimal" min="0" step="0.01"')}
+    <form data-form="product" data-id="${isNew ? '' : p.id}" class="flex flex-col gap-3">
+      ${field('Naam', 'name', p.name, `required maxlength="80" placeholder="jaise Aashirvaad Atta 5kg" ${isNew ? 'autofocus' : ''}`)}
+      <div class="grid grid-cols-2 gap-3">
+        ${field('Bechne ka rate ₹', 'price', p.price, 'required type="number" inputmode="decimal" min="0" step="0.01"')}
         ${field('MRP ₹', 'mrp', p.mrp, 'type="number" inputmode="decimal" min="0" step="0.01"')}
       </div>
-      <div class="grid grid-cols-2 gap-gutter-md">
-        ${field(isNew ? 'Opening stock' : 'Stock', 'stock', p.stock, 'type="number" inputmode="decimal" min="0" step="any"')}
-        <label class="flex flex-col gap-gutter-xs">
-          <span class="font-label text-label-md text-light-on-surface-variant">Unit</span>
-          <select name="unit" class="w-full min-h-[48px] rounded bg-light-surface-container-lowest border border-light-outline-variant/60 px-gutter-md font-body text-body-lg focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+      <div class="grid grid-cols-2 gap-3">
+        ${field(isNew ? 'Abhi kitna hai' : 'Stock', 'stock', p.stock, 'type="number" inputmode="decimal" min="0" step="any" placeholder="0"')}
+        <label class="flex flex-col gap-1">
+          <span class="lbl">Kis hisaab se</span>
+          <select name="unit" class="field">
             ${[...new Set([...units, p.unit])].map((u) => `<option ${u === p.unit ? 'selected' : ''}>${esc(u)}</option>`).join('')}
           </select>
         </label>
       </div>
-      <div class="grid grid-cols-2 gap-gutter-md">
-        ${field('Barcode', 'barcode', p.barcode, 'inputmode="numeric" autocomplete="off" class="font-mono"')}
-        ${field('Low stock alert at', 'low', p.low ?? '', `type="number" inputmode="numeric" min="0" placeholder="${state.shop.lowDefault}"`)}
+      <label class="flex flex-col gap-1">
+        <span class="lbl">Category</span>
+        <input name="category" list="cat-list" value="${esc(p.category)}" maxlength="40" placeholder="Atta & Dal" class="field">
+        <datalist id="cat-list">${[...new Set([...CATEGORIES, ...state.products.map((x) => x.category)])].filter(Boolean).map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      </label>
+      <div class="grid grid-cols-2 gap-3">
+        ${field('Barcode', 'barcode', p.barcode, 'inputmode="numeric" autocomplete="off"')}
+        ${field('"Kam" kab dikhaye', 'low', p.low ?? '', `type="number" inputmode="numeric" min="0" placeholder="${state.shop.lowDefault}"`)}
       </div>
-      <button type="submit" class="inline-flex items-center justify-center min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg">${isNew ? 'Add Item' : 'Save Changes'}</button>
-      ${isNew ? '' : `<button type="button" data-act="delete-product" data-id="${p.id}" class="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded text-light-error font-label text-label-lg">${icon('delete', 'text-title-md')} Delete Item</button>`}
+      <button type="submit" class="btn-pen mt-1">${isNew ? 'List me jodo' : 'Save karo'}</button>
+      ${isNew ? '' : `<button type="button" data-act="delete-product" data-id="${p.id}" class="btn-text justify-center text-red">Ye item hatao</button>`}
     </form>`;
-  openSheet(isNew ? 'Add Item' : 'Edit Item', body);
+  openSheet(isNew ? 'Naya item' : 'Item badlo', body);
 }
 
 function restockSheet(p) {
   const quick = [1, 5, 10, 12, 24, 50];
-  openSheet(p.stock <= 0 ? 'Order / Restock' : 'Restock', `
-    <div class="rounded-md bg-light-surface-container-low p-gutter-lg flex items-center justify-between gap-gutter-md">
-      <div class="min-w-0"><p class="font-title text-title-md truncate">${esc(p.name)}</p>
-      <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Abhi stock: ${nf.format(p.stock)} ${esc(p.unit)}</p></div>
-      ${stockStatus(p) === 'out' ? badge('Out', 'error') : stockStatus(p) === 'low' ? badge('Low', 'warning') : badge('OK')}
+  openSheet('Stock bharo', `
+    <div class="flex items-baseline justify-between gap-3 -mt-1">
+      <p class="font-semibold min-w-0">${esc(p.name)}</p>
+      <p class="text-sm shrink-0 tabular-nums ${p.stock <= 0 ? 'text-red font-semibold' : 'text-ink-2'}">Abhi ${nf.format(p.stock)} ${esc(p.unit)}</p>
     </div>
-    <form data-form="restock" data-id="${p.id}" class="flex flex-col gap-gutter-md">
-      <div class="flex gap-gutter-sm flex-wrap">${quick.map((q) => `<button type="button" data-act="restock-quick" data-v="${q}" class="px-4 min-h-[40px] rounded-full bg-light-surface-container text-light-on-surface font-label text-label-md tabular-nums">+${q}</button>`).join('')}</div>
-      ${field('Kitna naya stock aaya?', 'add', '', 'type="number" inputmode="decimal" step="any" placeholder="0" autofocus')}
-      ${field('Ya exact stock set karo', 'set', '', `type="number" inputmode="decimal" min="0" step="any" placeholder="${nf.format(p.stock)}"`)}
-      <button type="submit" class="inline-flex items-center justify-center min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg">Update Stock</button>
-      <button type="button" data-act="order-one" data-id="${p.id}" class="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded bg-light-surface-container-lowest text-light-on-surface shadow-sm">${icon('share', 'text-title-md')}<span class="font-label text-label-md">Supplier ko WhatsApp order</span></button>
+    <form data-form="restock" data-id="${p.id}" class="flex flex-col gap-3">
+      ${field('Kitna naya maal aaya?', 'add', '', 'type="number" inputmode="decimal" step="any" placeholder="0" autofocus')}
+      <div class="flex gap-2 flex-wrap -mt-1">${quick.map((q) => `<button type="button" data-act="restock-quick" data-v="${q}" class="px-3 min-h-[36px] rounded-sm border border-line bg-card font-semibold tabular-nums">+${q}</button>`).join('')}</div>
+      ${field('Ya poora stock seedha likho', 'set', '', `type="number" inputmode="decimal" min="0" step="any" placeholder="${nf.format(p.stock)}"`)}
+      <button type="submit" class="btn-pen">Stock save karo</button>
+      <button type="button" data-act="order-one" data-id="${p.id}" class="btn-line">${icon('send', 'text-[19px]')}Supplier ko WhatsApp pe order</button>
     </form>`);
 }
 
 function customerSheet(after) {
   const c = state.cart.customer || { name: '', phone: '' };
   const known = [...new Map(state.bills.filter((b) => b.customer?.name).map((b) => [b.customer.name.toLowerCase(), b.customer])).values()].slice(0, 8);
-  openSheet('Customer', `
-    <form data-form="customer" data-after="${after || ''}" class="flex flex-col gap-gutter-md">
-      ${field('Naam', 'name', c.name, 'maxlength="50" placeholder="e.g. Sharma Ji" autofocus')}
-      ${field('Mobile (WhatsApp bill ke liye)', 'phone', c.phone, 'type="tel" inputmode="tel" maxlength="13" placeholder="98XXXXXXXX"')}
-      ${known.length ? `<div class="flex flex-col gap-gutter-xs"><span class="font-label text-label-md text-light-on-surface-variant">Purane customers</span>
-        <div class="flex flex-wrap gap-gutter-sm">${known.map((k) => `<button type="button" data-act="pick-customer" data-name="${esc(k.name)}" data-phone="${esc(k.phone || '')}" class="px-3 min-h-[36px] rounded-full bg-light-surface-container text-light-on-surface font-label text-label-md">${esc(k.name)}</button>`).join('')}</div></div>` : ''}
-      <div class="grid grid-cols-2 gap-gutter-sm">
-        <button type="button" data-act="walkin" class="min-h-[48px] rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-lg">Walk-in</button>
-        <button type="submit" class="min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg">Save</button>
+  openSheet('Grahak', `
+    <form data-form="customer" data-after="${after || ''}" class="flex flex-col gap-3">
+      ${known.length ? `<div class="flex flex-wrap gap-2">${known.map((k) => `<button type="button" data-act="pick-customer" data-name="${esc(k.name)}" data-phone="${esc(k.phone || '')}" class="px-3 min-h-[36px] rounded-sm border border-line bg-card font-medium">${esc(k.name)}</button>`).join('')}</div>` : ''}
+      ${field('Naam', 'name', c.name, 'maxlength="50" placeholder="jaise Sharma Ji" autofocus')}
+      ${field('Mobile (WhatsApp pe bill bhejne ke liye)', 'phone', c.phone, 'type="tel" inputmode="tel" maxlength="13" placeholder="10 ank"')}
+      <div class="grid grid-cols-[auto_1fr] gap-2">
+        <button type="button" data-act="walkin" class="btn-line">Bina naam</button>
+        <button type="submit" class="btn-pen">Save</button>
       </div>
     </form>`);
 }
@@ -1021,13 +979,13 @@ function qrSvg(text) {
 }
 function qrBlock(amount, note) {
   if (!state.shop.upi) {
-    return `<a href="#/settings" data-act="go" data-to="#/settings" class="rounded-md bg-light-surface-container-low p-gutter-lg flex items-center gap-gutter-md text-light-on-surface-variant">${icon('qr_code_2')}<span class="font-body text-body-sm">UPI QR ke liye Settings me apna UPI ID daalo.</span></a>`;
+    return `<a href="#/settings" data-act="go" data-to="#/settings" class="block-card p-3 flex items-center gap-3 text-sm">${icon('qr_code_2', 'text-[22px] text-ink-2')}<span>QR ke liye pehle settings me apna <b>UPI ID</b> daalo.</span></a>`;
   }
-  return `<div class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col items-center gap-gutter-sm">
+  return `<div class="block-card p-4 flex flex-col items-center gap-1">
     <div class="w-56 h-56 [&>svg]:w-full [&>svg]:h-full">${qrSvg(upiLink(amount, note))}</div>
-    <p class="font-headline text-headline-md text-light-primary tabular-nums">${rs(amount)}</p>
-    <p class="font-mono text-mono-sm text-light-on-surface-variant">${esc(state.shop.upi)}</p>
-    <p class="font-body text-body-sm text-light-on-surface-variant text-center">Customer kisi bhi UPI app se scan karke pay kare</p></div>`;
+    <p class="text-amount-lg tabular-nums">${rs(amount)}</p>
+    <p class="font-mono text-mono-sm text-ink-2">${esc(state.shop.upi)}</p>
+    <p class="text-sm text-ink-2 text-center mt-1">Grahak kisi bhi UPI app se scan karke de sakta hai</p></div>`;
 }
 
 function receiptText(b) {
@@ -1035,12 +993,12 @@ function receiptText(b) {
   const lines = [
     `*${s.name}*`, s.address, s.phone ? `Ph: ${s.phone}` : '',
     `Bill #${b.no} • ${dateStr(b.ts)}, ${timeStr(b.ts)}`,
-    b.customer?.name ? `Customer: ${b.customer.name}` : '',
+    b.customer?.name ? `Grahak: ${b.customer.name}` : '',
     '--------------------------',
     ...b.items.map((i) => `${i.name}\n   ${nf.format(i.qty)} x ${rs(i.price)} = ${rs(i.qty * i.price)}`),
     '--------------------------',
-    b.discount ? `Subtotal: ${rs(b.subtotal)}\nDiscount: -${rs(b.discount)}` : '',
-    `*Total: ${rs(b.total)}* (${b.mode}${b.mode === 'Udhar' ? (b.paid ? ', paid' : ', baaki') : ''})`,
+    b.discount ? `Jod: ${rs(b.subtotal)}\nChhoot: -${rs(b.discount)}` : '',
+    `*Kul: ${rs(b.total)}* (${MODE[b.mode] || b.mode}${b.mode === 'Udhar' ? (b.paid ? ', chuka diya' : ', baaki') : ''})`,
     b.mode === 'UPI' && s.upi ? `UPI: ${s.upi}` : '',
     '',
     'Dhanyavaad! Phir padhariye 🙏',
@@ -1057,40 +1015,44 @@ function waUrl(text, phone) {
 function billSheet(b, justCreated) {
   const s = state.shop;
   const items = b.items.map((i) => `
-    <div class="flex items-start justify-between gap-gutter-sm py-gutter-xs">
-      <div class="min-w-0"><p class="font-label text-label-lg text-light-on-surface">${esc(i.name)}</p>
-      <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">${rs(i.price)} × ${nf.format(i.qty)}</p></div>
-      <span class="font-title text-title-md tabular-nums">${rs(i.price * i.qty)}</span></div>`).join('');
+    <div class="flex items-start justify-between gap-3 py-1">
+      <div class="min-w-0"><p class="leading-snug">${esc(i.name)}</p>
+      <p class="text-xs text-ink-2 tabular-nums">${nf.format(i.qty)} × ${rs(i.price)}</p></div>
+      <span class="tabular-nums">${rs(i.price * i.qty)}</span></div>`).join('');
   const udharPending = b.mode === 'Udhar' && !b.paid;
-  openSheet(justCreated ? 'Bill Ready' : `Bill #${b.no}`, `
-    ${justCreated ? `<div class="rounded-md bg-success-container text-on-success-container px-gutter-lg py-gutter-md flex items-center gap-gutter-md">${icon('check_circle', 'text-title-lg', true)}<span class="font-label text-label-lg">Bill #${b.no} save ho gaya. Stock update ho gaya.</span></div>` : ''}
-    <article class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-sm">
-      <header class="text-center pb-gutter-sm border-b border-dashed border-light-outline-variant">
-        <p class="font-headline text-headline-md">${esc(s.name)}</p>
-        ${s.address ? `<p class="font-body text-body-sm text-light-on-surface-variant">${esc(s.address)}</p>` : ''}
-        <p class="font-mono text-mono-sm text-light-on-surface-variant">#INV-${b.no} • ${dateStr(b.ts)} • ${timeStr(b.ts)}</p>
-        <p class="font-body text-body-sm text-light-on-surface-variant">${esc(b.customer?.name || 'Walk-in Customer')}${b.customer?.phone ? ' • ' + esc(b.customer.phone) : ''}</p>
+  const status = udharPending ? `<span class="font-semibold text-red">Udhar baaki</span>`
+    : b.mode === 'Udhar' ? `<span class="font-semibold text-green">Udhar chuka diya${b.paidMode ? ' · ' + (MODE[b.paidMode] || b.paidMode) : ''}</span>`
+      : `<span class="font-semibold text-green">Mil gaya · ${MODE[b.mode] || b.mode}</span>`;
+  openSheet(justCreated ? 'Bill ban gaya' : `Bill #${b.no}`, `
+    ${justCreated ? `<p class="text-sm text-green font-semibold -mt-1">${icon('check_circle', 'text-[18px]', true)} Bill #${b.no} save ho gaya, stock bhi kam ho gaya.</p>` : ''}
+    <article class="bg-card border border-line rounded-sm px-4 py-3 flex flex-col gap-1 shadow-[0_1px_0_#E2D8C3,0_3px_0_-1px_#FFFCF5,0_4px_0_-1px_#E2D8C3]">
+      <header class="text-center pb-2 mb-1 border-b border-dashed border-line-strong">
+        <p class="font-bold text-[17px]">${esc(s.name)}</p>
+        ${s.address ? `<p class="text-xs text-ink-2">${esc(s.address)}</p>` : ''}
+        <p class="font-mono text-mono-sm text-ink-2 mt-0.5">#${b.no} · ${dateStr(b.ts)} · ${timeStr(b.ts)}</p>
+        <p class="text-sm">${esc(b.customer?.name || 'Bina naam')}${b.customer?.phone ? ' · ' + esc(b.customer.phone) : ''}</p>
       </header>
       ${items}
-      <div class="pt-gutter-sm border-t border-dashed border-light-outline-variant flex flex-col gap-gutter-xs">
-        ${b.discount ? `<div class="flex justify-between font-body text-body-md tabular-nums"><span>Subtotal</span><span>${rs(b.subtotal)}</span></div>
-        <div class="flex justify-between font-body text-body-md tabular-nums"><span>Discount</span><span>− ${rs(b.discount)}</span></div>` : ''}
-        <div class="flex items-center justify-between"><span class="font-title text-title-lg">Grand Total</span><span class="font-headline text-headline-lg-mobile text-light-primary tabular-nums">${rs(b.total)}</span></div>
-        <div class="flex items-center justify-between"><span class="font-body text-body-sm text-light-on-surface-variant">${unitsOf(b.items)} units</span>
-          ${udharPending ? badge('Udhar baaki', 'warning') : b.mode === 'Udhar' ? badge(`Udhar paid${b.paidMode ? ' • ' + b.paidMode : ''}`) : badge(`Paid • ${b.mode}`)}</div>
+      <div class="pt-2 mt-1 border-t border-dashed border-line-strong flex flex-col gap-0.5 tabular-nums">
+        ${b.discount ? `<div class="flex justify-between text-sm text-ink-2"><span>Jod</span><span>${rs(b.subtotal)}</span></div>
+        <div class="flex justify-between text-sm text-ink-2"><span>Chhoot</span><span>− ${rs(b.discount)}</span></div>` : ''}
+        <div class="flex items-baseline justify-between"><span class="text-h2">Kul</span><span class="text-amount-lg">${rs(b.total)}</span></div>
+        <div class="flex items-center justify-between text-sm"><span class="text-ink-2">${pl(unitsOf(b.items), 'item')}</span>${status}</div>
       </div>
     </article>
     ${justCreated && b.mode === 'UPI' ? qrBlock(b.total, `Bill ${b.no}`) : ''}
-    <div class="grid grid-cols-2 gap-gutter-sm">
-      <a href="${waUrl(receiptText(b), b.customer?.phone)}" target="_blank" rel="noopener" class="col-span-2 inline-flex items-center justify-center gap-2 min-h-[48px] rounded bg-light-secondary text-light-on-secondary">${icon('chat')}<span class="font-label text-label-lg">Share on WhatsApp</span></a>
-      <button type="button" data-act="print-bill" data-id="${b.id}" class="inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded bg-light-surface-container text-light-on-surface">${icon('print', 'text-title-md')}<span class="font-label text-label-md">Print</span></button>
-      <button type="button" data-act="share-bill" data-id="${b.id}" class="inline-flex items-center justify-center gap-1.5 min-h-[48px] rounded bg-light-surface-container text-light-on-surface">${icon('ios_share', 'text-title-md')}<span class="font-label text-label-md">More Share</span></button>
+    <a href="${waUrl(receiptText(b), b.customer?.phone)}" target="_blank" rel="noopener" class="btn bg-[#1F7A4D] text-white">${icon('chat', 'text-[20px]')}WhatsApp pe bhejo</a>
+    <div class="grid grid-cols-2 gap-2 -mt-1">
+      <button type="button" data-act="print-bill" data-id="${b.id}" class="btn-line">${icon('print', 'text-[19px]')}Print</button>
+      <button type="button" data-act="share-bill" data-id="${b.id}" class="btn-line">${icon('ios_share', 'text-[19px]')}Aur jagah</button>
     </div>
-    ${udharPending ? `<div class="grid grid-cols-2 gap-gutter-sm">
-      <button type="button" data-act="mark-paid" data-id="${b.id}" data-v="Cash" class="min-h-[48px] rounded bg-success text-on-success font-label text-label-md">Paid by Cash</button>
-      <button type="button" data-act="mark-paid" data-id="${b.id}" data-v="UPI" class="min-h-[48px] rounded bg-success text-on-success font-label text-label-md">Paid by UPI</button></div>` : ''}
-    ${justCreated ? `<button type="button" data-act="sheet-close" class="min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg">New Bill</button>`
-      : `<button type="button" data-act="cancel-bill" data-id="${b.id}" class="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded text-light-error font-label text-label-md">${icon('undo', 'text-title-md')} Cancel bill &amp; stock wapas karo</button>`}`);
+    ${udharPending ? `<div class="flex flex-col gap-2 pt-3 border-t border-line">
+      <p class="text-sm text-ink-2">Paisa mil gaya?</p>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" data-act="mark-paid" data-id="${b.id}" data-v="Cash" class="btn bg-green text-white">Nakad mila</button>
+        <button type="button" data-act="mark-paid" data-id="${b.id}" data-v="UPI" class="btn bg-green text-white">UPI se mila</button></div></div>` : ''}
+    ${justCreated ? `<button type="button" data-act="sheet-close" class="btn-pen">Agla bill</button>`
+      : `<button type="button" data-act="cancel-bill" data-id="${b.id}" class="btn-text justify-center text-red">Bill cancel karo (stock wapas judega)</button>`}`);
 }
 
 function printBill(b) {
@@ -1098,12 +1060,12 @@ function printBill(b) {
   $('#print-area').innerHTML = `
     <div style="text-align:center"><strong style="font-size:15px">${esc(s.name)}</strong><br>${esc(s.address)}${s.phone ? '<br>Ph: ' + esc(s.phone) : ''}</div>
     <hr style="border:0;border-top:1px dashed #000">
-    Bill #${b.no}<br>${dateStr(b.ts)} ${timeStr(b.ts)}<br>${esc(b.customer?.name || 'Walk-in')}
+    Bill #${b.no}<br>${dateStr(b.ts)} ${timeStr(b.ts)}<br>${esc(b.customer?.name || '')}
     <hr style="border:0;border-top:1px dashed #000">
     <table style="width:100%;border-collapse:collapse;font-size:12px">${b.items.map((i) => `<tr><td colspan="2">${esc(i.name)}</td></tr><tr><td>${nf.format(i.qty)} x ${rs(i.price)}</td><td style="text-align:right">${rs(i.qty * i.price)}</td></tr>`).join('')}</table>
     <hr style="border:0;border-top:1px dashed #000">
-    ${b.discount ? `Subtotal: ${rs(b.subtotal)}<br>Discount: -${rs(b.discount)}<br>` : ''}
-    <strong style="font-size:15px">TOTAL: ${rs(b.total)}</strong><br>Payment: ${b.mode}
+    ${b.discount ? `Jod: ${rs(b.subtotal)}<br>Chhoot: -${rs(b.discount)}<br>` : ''}
+    <strong style="font-size:15px">KUL: ${rs(b.total)}</strong><br>${MODE[b.mode] || b.mode}
     <hr style="border:0;border-top:1px dashed #000">
     <div style="text-align:center">Dhanyavaad! Phir padhariye</div>`;
   window.print();
@@ -1112,8 +1074,8 @@ function printBill(b) {
 /* ----------------------------------------------------------- bill actions */
 function finalizeBill() {
   const c = state.cart;
-  if (!c.items.length) { toast('Bill me koi item nahi hai'); return null; }
-  if (c.mode === 'Udhar' && !c.customer?.name) { customerSheet('udhar'); toast('Udhar ke liye customer ka naam daalo'); return null; }
+  if (!c.items.length) { toast('Bill me koi saamaan nahi hai'); return null; }
+  if (c.mode === 'Udhar' && !c.customer?.name) { customerSheet('udhar'); toast('Udhar ke liye grahak ka naam daalo'); return null; }
   const t = cartTotals();
   const b = {
     id: uid(), no: state.seq, ts: Date.now(), customer: c.customer ? { ...c.customer } : null,
@@ -1135,6 +1097,7 @@ const actions = {
 
   /* inventory */
   'inv-filter': (el) => { ui.invFilter = el.dataset.v; renderInventoryParts(); },
+  'bills-filter': (el) => { ui.billsFilter = el.dataset.v; renderBillsParts(); },
   'add-product': async (el) => {
     const code = el.dataset.code || '';
     const lk = code && scan.lookup && scan.lookup.code === code ? scan.lookup.data : null;
@@ -1143,10 +1106,10 @@ const actions = {
   'edit-product': (el) => { const p = product(el.dataset.id); if (p) productSheet(p); },
   'delete-product': async (el) => {
     const p = product(el.dataset.id);
-    if (!p || !confirm(`"${p.name}" delete karna hai?`)) return;
+    if (!p || !confirm(`"${p.name}" ko list se hatana hai?`)) return;
     state.products = state.products.filter((x) => x.id !== p.id);
     state.tombs = (state.tombs || []).concat(p.id);
-    save(); await closeSheet(); toast('Item delete ho gaya'); refresh();
+    save(); await closeSheet(); toast('Item hata diya'); refresh();
   },
   'step-stock': (el) => {
     const p = product(el.dataset.id); if (!p) return;
@@ -1175,17 +1138,17 @@ const actions = {
     const p = product(el.dataset.id); if (!p) return;
     addToCart(p);
     const s = $('#bill-search'); if (s) { s.value = ''; renderSuggest(); }
-    toast(`${p.name} joda`); renderInvoiceParts(); renderNav();
+    toast(`${p.name} jod diya`); renderInvoiceParts(); renderNav();
   },
   'custom-item': (el) => {
-    openSheet('Loose Item', `<form data-form="custom-item" class="flex flex-col gap-gutter-md">
-      ${field('Item name', 'name', el.dataset.v, 'required maxlength="60"')}
-      <div class="grid grid-cols-2 gap-gutter-md">
+    openSheet('Khula saamaan', `<form data-form="custom-item" class="flex flex-col gap-3">
+      ${field('Naam', 'name', el.dataset.v, 'required maxlength="60"')}
+      <div class="grid grid-cols-2 gap-3">
         ${field('Rate ₹', 'price', '', 'required type="number" inputmode="decimal" min="0" step="0.01" autofocus')}
-        ${field('Qty', 'qty', '1', 'required type="number" inputmode="decimal" min="0.001" step="any"')}
+        ${field('Kitna', 'qty', '1', 'required type="number" inputmode="decimal" min="0.001" step="any"')}
       </div>
-      <p class="font-body text-body-sm text-light-on-surface-variant">Ye item sirf is bill me jayega, inventory me nahi.</p>
-      <button type="submit" class="min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg">Add to Bill</button></form>`);
+      <p class="text-sm text-ink-2">Ye sirf is bill me judega, maal ki list me nahi.</p>
+      <button type="submit" class="btn-pen">Bill me jodo</button></form>`);
   },
   'cart-step': (el) => {
     const c = state.cart, it = c.items.find((i) => i.key === el.dataset.k); if (!it) return;
@@ -1195,12 +1158,12 @@ const actions = {
   },
   'cart-qty': (el) => {
     const it = state.cart.items.find((i) => i.key === el.dataset.k); if (!it) return;
-    const v = prompt(`${it.name}: quantity`, it.qty); if (v == null) return;
+    const v = prompt(`${it.name}: kitne?`, it.qty); if (v == null) return;
     const q = num(v, it.qty);
     if (q <= 0) state.cart.items = state.cart.items.filter((i) => i !== it); else it.qty = q;
     save(); renderInvoiceParts(); renderNav();
   },
-  'clear-cart': () => { if (!confirm('Pura bill clear karna hai?')) return; state.cart = newCart(); save(); renderInvoiceParts(); renderNav(); },
+  'clear-cart': () => { if (!confirm('Bill ka saara saamaan hatana hai?')) return; state.cart = newCart(); save(); renderInvoiceParts(); renderNav(); },
   'set-mode': (el) => {
     state.cart.mode = el.dataset.v; save(); renderInvoiceParts();
     if (el.dataset.v === 'Udhar' && !state.cart.customer?.name) customerSheet();
@@ -1210,11 +1173,11 @@ const actions = {
   'walkin': async () => { state.cart.customer = null; save(); await closeSheet(); renderInvoiceParts(); },
   'edit-discount': () => {
     const t = cartTotals();
-    const v = prompt(`Discount ₹ (subtotal ${rs(t.subtotal)})`, t.discount || ''); if (v == null) return;
+    const v = prompt(`Kitni chhoot ₹ (jod ${rs(t.subtotal)})`, t.discount || ''); if (v == null) return;
     state.cart.discount = Math.max(0, Math.min(num(v), t.subtotal)); save(); renderInvoiceParts();
   },
-  'show-qr': () => { const t = cartTotals(); openSheet('UPI Payment', qrBlock(t.total, `Bill ${state.seq}`)); },
-  'bill-save': () => { const b = finalizeBill(); if (b) { toast(`Bill #${b.no} saved • ${rs(b.total)}`); refresh(); } },
+  'show-qr': () => { const t = cartTotals(); openSheet('UPI se payment', qrBlock(t.total, `Bill ${state.seq}`)); },
+  'bill-save': () => { const b = finalizeBill(); if (b) { toast(`Bill #${b.no} save · ${rs(b.total)}`); refresh(); } },
   'bill-generate': () => { const b = finalizeBill(); if (b) { refresh(); billSheet(b, true); } },
   'view-bill': (el) => { const b = state.bills.find((x) => x.id === el.dataset.id); if (b) billSheet(b, false); },
   'print-bill': (el) => { const b = state.bills.find((x) => x.id === el.dataset.id); if (b) printBill(b); },
@@ -1227,11 +1190,11 @@ const actions = {
   'mark-paid': async (el) => {
     const b = state.bills.find((x) => x.id === el.dataset.id); if (!b) return;
     b.paid = true; b.paidMode = el.dataset.v; b.paidTs = Date.now(); save();
-    await closeSheet(); toast(`Bill #${b.no} ka udhar clear`); refresh();
+    await closeSheet(); toast(`Bill #${b.no} ka udhar chuk gaya`); refresh();
   },
   'cancel-bill': async (el) => {
     const b = state.bills.find((x) => x.id === el.dataset.id); if (!b) return;
-    if (!confirm(`Bill #${b.no} cancel karna hai? Items ka stock wapas jud jayega.`)) return;
+    if (!confirm(`Bill #${b.no} cancel karna hai? Saamaan ka stock wapas jud jayega.`)) return;
     b.items.forEach((i) => { const p = i.pid && product(i.pid); if (p) p.stock = Math.round((p.stock + i.qty) * 1000) / 1000; });
     b.cancelled = true; save(); await closeSheet(); toast(`Bill #${b.no} cancel ho gaya`); refresh();
   },
@@ -1249,10 +1212,10 @@ const actions = {
     const p = product(scan.pid); if (!p) return;
     if (scan.mode === 'bill') {
       addToCart(p, scan.qty);
-      toast(`${nf.format(scan.qty)} × ${p.name} bill me joda`);
+      toast(`${nf.format(scan.qty)} × ${p.name} bill me jod diya`);
     } else {
       p.stock = Math.round((p.stock + scan.qty) * 1000) / 1000; save();
-      toast(`${p.name}: stock ab ${nf.format(p.stock)}`);
+      toast(`${p.name}: ab ${nf.format(p.stock)} ${p.unit}`);
     }
     scan.code = ''; scan.pid = null; scan.qty = 1; scan.last = '';
     renderScanResult(); renderHeader(); renderNav();
@@ -1270,15 +1233,16 @@ const actions = {
   },
   'install': async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; refresh(); },
   'wipe': async () => {
-    if (!confirm('Sara data (items, bills, udhar) is phone AUR cloud dono se delete ho jayega. Pehle Backup le lo. Pakka?')) return;
+    if (!confirm('Saara maal, bill aur udhar is phone AUR cloud dono se mit jayega. Pehle backup file bana lo. Pakka mitana hai?')) return;
     if (!(await cloudWipe())) return;
     const keep = { shop: state.shop, seq: state.seq, storeId: state.storeId, synced: { p: {}, b: {}, c: {}, shop: state.synced?.shop }, cursor: {}, tombs: [] };
-    state = Object.assign(freshState(false), keep); save(); toast('Fresh start! Ab apne items jodo.'); go('#/inventory');
+    state = Object.assign(freshState(false), keep); save(); toast('Sab saaf. Ab apna maal jodo.'); go('#/inventory');
   },
   'sync-now': () => { if (!navigator.onLine) { toast('Internet nahi hai'); return; } sync().then(() => toast(cloud.status === 'ok' ? 'Sync ho gaya' : 'Sync nahi ho paya')); },
   'logout': () => logout(),
   'login-change': () => { cloud.login.step = 'phone'; cloud.login.error = ''; rerenderLogin(); },
-  'login-resend': () => sendOtp(cloud.login.phone),
+  'login-resend': () => sendOtp(cloud.login.phone, true),
+  'login-mode': (el) => { cloud.login.mode = el.dataset.v; cloud.login.step = 'phone'; cloud.login.error = ''; cloud.login.reset = el.dataset.reset === '1'; rerenderLogin(); },
 };
 
 /* ------------------------------------------------------------ form submits */
@@ -1288,10 +1252,10 @@ const forms = {
     const name = String(fd.get('name') || '').trim();
     const price = num(fd.get('price'), NaN);
     if (!name) return toast('Item ka naam daalo');
-    if (!Number.isFinite(price) || price < 0) return toast('Sahi selling price daalo');
+    if (!Number.isFinite(price) || price < 0) return toast('Bechne ka sahi rate daalo');
     const barcode = normCode(fd.get('barcode'));
     const dup = barcode && state.products.find((p) => p.id !== id && codesMatch(p.barcode, barcode));
-    if (dup) return toast(`Ye barcode pehle se "${dup.name}" pe hai`);
+    if (dup) return toast(`Ye barcode pehle se "${dup.name}" pe laga hai`);
     const lowRaw = String(fd.get('low') || '').trim();
     const data = {
       name, price, barcode,
@@ -1306,7 +1270,7 @@ const forms = {
     else { p = { id: uid(), ...data }; state.products.push(p); }
     save();
     await closeSheet();
-    toast(id ? 'Item update ho gaya' : `${name} inventory me joda`);
+    toast(id ? 'Save ho gaya' : `${name} list me jud gaya`);
     if (ui.route === 'scan' && barcode) { scan.code = barcode; scan.pid = p.id; scan.qty = 1; renderScanResult(); }
     else refresh();
   },
@@ -1315,18 +1279,18 @@ const forms = {
     const add = num(fd.get('add'), 0), setRaw = String(fd.get('set') || '').trim();
     if (setRaw !== '') p.stock = Math.max(0, num(setRaw));
     else if (add) p.stock = Math.max(0, Math.round((p.stock + add) * 1000) / 1000);
-    else return toast('Quantity daalo');
-    save(); await closeSheet(); toast(`${p.name}: stock ab ${nf.format(p.stock)}`); refresh();
+    else return toast('Kitna aaya, wo likho');
+    save(); await closeSheet(); toast(`${p.name}: ab ${nf.format(p.stock)} ${p.unit}`); refresh();
   },
   'customer': async (fd, form) => {
     const name = String(fd.get('name') || '').trim(), phone = String(fd.get('phone') || '').trim();
     state.cart.customer = name ? { name, phone } : null;
     save(); await closeSheet(); renderInvoiceParts();
-    if (form.dataset.after === 'udhar' && name) toast('Ab Generate Bill dabao');
+    if (form.dataset.after === 'udhar' && name) toast('Ab "Bill banao" dabao');
   },
   'custom-item': async (fd) => {
     const name = String(fd.get('name') || '').trim(), price = num(fd.get('price'), NaN), qty = num(fd.get('qty'), 1);
-    if (!name || !Number.isFinite(price) || qty <= 0) return toast('Naam, rate aur qty daalo');
+    if (!name || !Number.isFinite(price) || qty <= 0) return toast('Naam, rate aur kitna, teeno daalo');
     state.cart.items.push({ key: uid(), pid: null, name, price, qty });
     save(); await closeSheet();
     const s = $('#bill-search'); if (s) s.value = '';
@@ -1335,7 +1299,7 @@ const forms = {
   'bill-search': () => {
     const s = $('#bill-search'); const q = s.value.trim(); if (!q) return;
     const p = findByBarcode(q) || (() => { const hits = state.products.filter((x) => x.name.toLowerCase().includes(q.toLowerCase())); return hits.length === 1 ? hits[0] : null; })();
-    if (p) { addToCart(p); s.value = ''; renderSuggest(); toast(`${p.name} joda`); renderInvoiceParts(); renderNav(); }
+    if (p) { addToCart(p); s.value = ''; renderSuggest(); toast(`${p.name} jod diya`); renderInvoiceParts(); renderNav(); }
   },
   'login-pin': (fd, form) => {
     const L = cloud.login;
@@ -1356,6 +1320,12 @@ const forms = {
     if (t.length !== 6) { cloud.login.error = '6 ank ka OTP daalo'; rerenderLogin(); return; }
     verifyOtp(t);
   },
+  'login-newpin': (fd) => {
+    const pin = String(fd.get('pin') || '');
+    if (!/^\d{4}$/.test(pin)) { cloud.login.error = '4 ank ka PIN daalo'; rerenderLogin(); return; }
+    if (fd.get('pin2') !== pin) { cloud.login.error = 'Dono PIN alag hain. Dobara daalo.'; rerenderLogin(); return; }
+    finishOtp(pin);
+  },
   'manual-code': (fd, form) => { const c = normCode(fd.get('code')); if (!c) return; onCode(c, false); form.reset(); },
   'settings': (fd) => {
     const s = state.shop;
@@ -1365,7 +1335,7 @@ const forms = {
     s.address = String(fd.get('address') || '').trim();
     s.upi = String(fd.get('upi') || '').trim();
     s.lowDefault = Math.max(0, num(fd.get('lowDefault'), 5));
-    save(); toast('Settings save ho gayi'); renderHeader();
+    save(); toast('Save ho gaya'); renderHeader();
   },
 };
 
@@ -1382,13 +1352,13 @@ const inputs = {
       try {
         const data = JSON.parse(r.result);
         if (!Array.isArray(data.products) || !Array.isArray(data.bills)) throw new Error('bad');
-        if (!confirm(`Backup me ${data.products.length} items aur ${data.bills.length} bills hain. Abhi ka data replace karna hai?`)) return;
+        if (!confirm(`Is file me ${data.products.length} item aur ${data.bills.length} bill hain. Abhi wala data hata ke ye lagana hai?`)) return;
         const base = freshState(false);
         const keep = { storeId: state.storeId, synced: { p: {}, b: {}, c: {}, shop: '' }, cursor: {}, tombs: [] };
         state = Object.assign(base, data, { shop: Object.assign(base.shop, data.shop || {}), cart: data.cart || newCart() }, keep);
         save();
-        toast('Backup restore ho gaya'); go('#/home');
-      } catch { toast('Ye sahi backup file nahi hai'); }
+        toast('Backup wapas aa gaya'); go('#/home');
+      } catch { toast('Ye KiranaKhata ki backup file nahi hai'); }
     };
     r.readAsText(f);
     el.value = '';
@@ -1432,7 +1402,7 @@ function refresh(scrollTop) {
   renderHeader(); renderNav();
   if (ui.route === 'scan' && !scrollTop && $('#cam')) { renderScanResult(); return; }
   $('#view').innerHTML = views[ui.route]();
-  $('#view').className = `px-page-margin pt-gutter-lg flex flex-col ${ui.route === 'home' || ui.route === 'login' ? 'gap-section' : 'gap-gutter-lg'}`;
+  $('#view').className = `px-page-margin pt-5 flex flex-col ${ui.route === 'login' ? 'gap-6' : 'gap-section'}`;
   if (ui.route === 'inventory') renderInventoryParts();
   if (ui.route === 'invoice') renderInvoiceParts();
   if (ui.route === 'bills') renderBillsParts();

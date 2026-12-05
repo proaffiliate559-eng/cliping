@@ -1,14 +1,19 @@
-/* KiranaKhata cloud: mobile OTP login, per-store sync to Supabase, and the shared barcode catalog.
- * The phone keeps working offline from localStorage; changes are pushed and pulled when online. */
+/* KiranaKhata cloud: login (SMS OTP through Firebase, or mobile number + PIN), per-store sync
+ * to Supabase, and the shared barcode catalog. The phone keeps working offline; changes are
+ * pushed and pulled when online. */
 'use strict';
 
 const SUPABASE_URL = 'https://ogjpelldfhewalxjttxi.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_7myfpKVe3vaWI9r77o2k9Q_BgjaJH0c';
-// 'pin' = mobile number + 4-digit PIN (works without an SMS provider).
-// Switch to 'otp' once Phone login with an SMS provider is enabled in Supabase; accounts carry over.
-const AUTH_MODE = 'pin';
+// Firebase web config from the Firebase console (Project settings > Your apps > Web app).
+// It is public, not a secret. While it is null the app offers PIN login only.
+const FIREBASE_CONFIG = null;
+const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/10.14.1';
 
-const cloud = { sb: null, user: null, status: 'offline', syncing: false, again: false, timer: 0, lookups: new Map(), login: { step: 'phone', phone: '', busy: false, error: '', resendAt: 0 } };
+const cloud = {
+  sb: null, user: null, status: 'offline', syncing: false, again: false, timer: 0, lookups: new Map(),
+  login: { mode: FIREBASE_CONFIG ? 'otp' : 'pin', step: 'phone', phone: '', busy: false, error: '', resendAt: 0, reset: false },
+};
 
 /* ------------------------------------------------------------ row mapping */
 // The same mapping is used for hashing local rows and rows from the server, so they compare equal.
@@ -64,102 +69,182 @@ function setStatus(s) {
 }
 
 function syncBadge() {
-  if (!navigator.onLine) return badge(`${icon('cloud_off', 'text-label-sm')} Offline`, 'warning');
-  return {
-    ok: badge(`${icon('cloud_done', 'text-label-sm')} Synced`),
-    syncing: badge(`${icon('sync', 'text-label-sm')} Syncing`, 'neutral'),
-    error: badge(`${icon('sync_problem', 'text-label-sm')} Sync error`, 'error'),
-    offline: badge(`${icon('cloud_off', 'text-label-sm')} Offline`, 'warning'),
-  }[cloud.status] || '';
+  const s = navigator.onLine ? cloud.status : 'offline';
+  const [dot, txt] = {
+    ok: ['bg-green', 'Sab save hai'],
+    syncing: ['bg-pen animate-pulse', 'Save ho raha…'],
+    error: ['bg-red', 'Sync nahi hua'],
+    offline: ['bg-amber', 'Offline'],
+  }[s] || ['bg-ink-2', ''];
+  return `<span role="status" class="shrink-0 inline-flex items-center gap-1.5 text-xs text-ink-2"><span class="w-2 h-2 rounded-full ${dot}"></span>${txt}</span>`;
 }
 
 function syncLine() {
-  const when = state.lastSync ? `Last sync: ${dayLabel(state.lastSync)} ${timeStr(state.lastSync)}` : 'Abhi sync nahi hua';
-  const txt = { ok: 'Sab data cloud me safe hai', syncing: 'Sync ho raha hai…', error: 'Sync nahi ho paya, internet check karo', offline: 'Offline: internet aate hi sync hoga' }[navigator.onLine ? cloud.status : 'offline'];
-  return `<span class="font-label text-label-lg text-light-on-surface">${txt}</span><span class="font-body text-body-sm text-light-on-surface-variant">${when}</span>`;
+  const when = state.lastSync ? `Aakhri sync: ${dayLabel(state.lastSync)} ${timeStr(state.lastSync)}` : 'Abhi sync nahi hua';
+  const txt = { ok: 'Sab data cloud me save hai', syncing: 'Sync ho raha hai…', error: 'Sync nahi ho paya, internet dekho', offline: 'Offline hai, net aate hi sync hoga' }[navigator.onLine ? cloud.status : 'offline'];
+  return `<span class="font-medium">${txt}</span><span class="text-xs text-ink-2">${when}</span>`;
 }
 
 function friendlyError(e) {
+  const code = String((e && e.code) || '');
   const m = String((e && (e.message || e.error_description)) || e || '');
-  if (/phone.*provider|unsupported phone|sms/i.test(m)) return 'SMS service abhi chalu nahi hai. App ke admin ko batao (Supabase me Phone login setup karna hai).';
-  if (/expired|invalid.*otp|token has expired|invalid/i.test(m)) return 'OTP galat hai ya expire ho gaya. Dobara bhejo.';
+  const fb = {
+    'auth/invalid-phone-number': 'Ye mobile number sahi nahi lag raha.',
+    'auth/missing-phone-number': 'Mobile number daalo.',
+    'auth/too-many-requests': 'Is number pe bahut baar OTP maanga gaya. Thodi der baad try karo, ya PIN se login karo.',
+    'auth/invalid-verification-code': 'OTP galat hai. SMS dekh ke dobara daalo.',
+    'auth/code-expired': 'OTP purana ho gaya. Naya OTP mangao.',
+    'auth/session-expired': 'OTP purana ho gaya. Naya OTP mangao.',
+    'auth/quota-exceeded': 'Aaj ke SMS ki limit khatam. Abhi PIN se login karo.',
+    'auth/operation-not-allowed': 'SMS login abhi chalu nahi hai. Abhi PIN se login karo. (Admin: Firebase me Phone sign-in on karo.)',
+    'auth/billing-not-enabled': 'SMS login abhi chalu nahi hai. Abhi PIN se login karo. (Admin: Firebase ka Blaze plan chalu karo.)',
+    'auth/unauthorized-domain': 'Is website se SMS login allow nahi hai. (Admin: Firebase me Authorized domains me ye domain jodo.)',
+    'auth/captcha-check-failed': 'Robot-check fail ho gaya. Page reload karke dobara try karo.',
+    'auth/invalid-app-credential': 'Robot-check fail ho gaya. Page reload karke dobara try karo.',
+    'auth/network-request-failed': 'Internet nahi hai. Net chalu karke dobara try karo.',
+  }[code];
+  if (fb) return fb;
   if (/rate|too many|security purposes/i.test(m)) return 'Bahut baar try kiya. Thodi der baad dobara karo.';
-  if (/fetch|network|failed to fetch/i.test(m)) return 'Internet nahi hai. Net chalu karke dobara try karo.';
+  if (/fetch|network|failed to fetch|dynamically imported/i.test(m)) return 'Internet nahi hai. Net chalu karke dobara try karo.';
   return m || 'Kuch gadbad hui, dobara try karo.';
 }
 
 /* ----------------------------------------------------------------- login */
-const loginHead = () => `
-    <div class="flex flex-col items-center text-center gap-gutter-md pt-gutter-xl">
-      <div class="w-16 h-16 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center">${icon('storefront', 'text-headline-lg', true)}</div>
-      <h1 class="font-display text-display-lg-mobile text-light-on-surface">KiranaKhata</h1>
-      <p class="font-body text-body-md text-light-on-surface-variant">Stock, billing aur udhar. Sab data aapke account me safe.</p>
+const loginHead = (title, sub) => `
+    <div class="pt-6">
+      <div class="flex items-center gap-3">
+        <span class="stamp w-12 h-12 rounded-full bg-card text-pen flex items-center justify-center font-bold text-[18px]">KK</span>
+        <div><p class="font-bold text-[22px] leading-none">KiranaKhata</p><p class="text-sm text-ink-2 mt-1">Dukaan ka hisaab, phone pe</p></div>
+      </div>
+      <h1 class="text-h1 mt-8">${title}</h1>
+      ${sub ? `<p class="text-sm text-ink-2 mt-0.5">${sub}</p>` : ''}
     </div>`;
 
-const pinInput = (name, label, auto) => `
-      <label class="flex flex-col gap-gutter-xs">
-        <span class="font-label text-label-md text-light-on-surface-variant">${label}</span>
-        <input name="${name}" type="password" inputmode="numeric" autocomplete="${name === 'pin' ? 'current-password' : 'new-password'}" maxlength="4" pattern="[0-9]{4}" required ${auto ? 'autofocus' : ''} placeholder="••••"
-          class="w-full min-h-[56px] rounded bg-light-surface-container-lowest border border-light-outline-variant/60 px-gutter-md text-center font-mono text-[24px] tracking-[0.6em] focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+const loginErr = () => (cloud.login.error ? `<p role="alert" class="rounded bg-red-soft text-red px-3 py-2 text-sm font-medium">${esc(cloud.login.error)}</p>` : '');
+const noNet = () => (!cloud.sb ? `<p class="rounded bg-amber-soft text-amber px-3 py-2 text-sm font-medium">Pehli baar login ke liye internet chahiye.</p>` : '');
+
+const phoneInput = (auto) => `
+      <label class="flex flex-col gap-1">
+        <span class="lbl">Mobile number</span>
+        <div class="field flex items-center gap-2 focus-within:border-pen">
+          <span class="text-ink-2 font-medium">+91</span>
+          <input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" pattern="[6-9][0-9]{9}" required ${auto ? 'autofocus' : ''} value="${esc(cloud.login.phone)}" placeholder="10 ank ka number" aria-label="Mobile number"
+            class="w-full bg-transparent border-none p-0 text-[18px] font-medium tabular-nums tracking-wide focus:ring-0 placeholder:text-[16px] placeholder:font-normal placeholder:tracking-normal placeholder:text-ink-2/60">
+        </div>
       </label>`;
+
+const pinInput = (name, label, auto) => `
+      <label class="flex flex-col gap-1">
+        <span class="lbl">${label}</span>
+        <input name="${name}" type="password" inputmode="numeric" autocomplete="${name === 'pin' ? 'current-password' : 'new-password'}" maxlength="4" pattern="[0-9]{4}" required ${auto ? 'autofocus' : ''} placeholder="• • • •"
+          class="field text-center font-mono text-[22px] tracking-[0.5em] placeholder:tracking-normal">
+      </label>`;
+
+const submitBtn = (busy, label, busyLabel, extra = '') => `<button type="submit" ${busy || !cloud.sb ? 'disabled' : ''} ${extra} class="btn-pen mt-1">${busy ? busyLabel : label}</button>`;
+
+function viewLogin() {
+  return cloud.login.mode === 'otp' && FIREBASE_CONFIG ? viewLoginOtp() : viewLoginPin();
+}
 
 function viewLoginPin() {
   const L = cloud.login;
-  const err = L.error ? `<p role="alert" class="rounded bg-light-error-container text-light-on-error-container px-gutter-md py-gutter-sm font-body text-body-md">${esc(L.error)}</p>` : '';
-  const noClient = !cloud.sb ? `<p class="rounded bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-md">Pehli baar login ke liye internet chahiye.</p>` : '';
   if (L.step === 'new') {
-    return `${loginHead()}
-      <form data-form="login-pin" data-action="signup" class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-        <div><h2 class="font-title text-title-lg">Naya account banao</h2>
-        <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">+91 ${esc(L.phone)} pe abhi koi account nahi hai. Apna 4 ank ka PIN banao aur yaad rakho.</p></div>
-        ${err}
+    return `${loginHead('Naya account', `+91 ${esc(L.phone)} pe abhi koi account nahi hai. Ek 4 ank ka PIN chuno aur yaad rakhna.`)}
+      <form data-form="login-pin" data-action="signup" class="flex flex-col gap-3">
+        ${loginErr()}
         ${pinInput('pin', 'Naya PIN', true)}
-        ${pinInput('pin2', 'PIN dobara daalo', false)}
-        <button type="submit" ${L.busy ? 'disabled' : ''} class="min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg disabled:opacity-60">${L.busy ? 'Account ban raha hai…' : 'Account Banao'}</button>
-        <button type="button" data-act="login-change" class="font-label text-label-md text-light-primary min-h-[40px]">Number badlo</button>
+        ${pinInput('pin2', 'Wahi PIN dobara', false)}
+        ${submitBtn(L.busy, 'Account banao', 'Ban raha hai…')}
+        <button type="button" data-act="login-change" class="btn-text justify-center">Number badlo</button>
       </form>`;
   }
-  return `${loginHead()}
-    <form data-form="login-pin" data-action="login" class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-      <div><h2 class="font-title text-title-lg">Mobile number aur PIN se login</h2>
-      <p class="font-body text-body-sm text-light-on-surface-variant">Pehli baar? Number aur naya PIN daalo, account ban jayega.</p></div>
-      ${noClient}${err}
-      <label class="flex flex-col gap-gutter-xs">
-        <span class="font-label text-label-md text-light-on-surface-variant">Mobile number</span>
-        <div class="flex items-center gap-gutter-sm min-h-[56px] rounded bg-light-surface-container-lowest border border-light-outline-variant/60 px-gutter-md focus-within:border-light-primary focus-within:ring-1 focus-within:ring-light-primary">
-          <span class="font-title text-title-md text-light-on-surface-variant">+91</span>
-          <input name="phone" type="tel" inputmode="numeric" autocomplete="username" maxlength="10" pattern="[6-9][0-9]{9}" required ${L.phone ? '' : 'autofocus'} value="${esc(L.phone)}" placeholder="98XXXXXXXX" aria-label="Mobile number"
-            class="w-full bg-transparent border-none p-0 font-title text-title-lg tabular-nums tracking-wider focus:ring-0">
-        </div>
-      </label>
+  const forgot = FIREBASE_CONFIG
+    ? `<button type="button" data-act="login-mode" data-v="otp" data-reset="1" class="btn-text">PIN bhool gaye?</button>
+       <button type="button" data-act="login-mode" data-v="otp" class="btn-text">OTP se login</button>`
+    : `<p class="text-sm text-ink-2">PIN bhool gaye? App ke admin se reset karwao.</p>`;
+  return `${loginHead('Login karo', 'Pehli baar? Number aur naya PIN daalo, account ban jayega.')}
+    <form data-form="login-pin" data-action="login" class="flex flex-col gap-3">
+      ${noNet()}${loginErr()}
+      ${phoneInput(!L.phone)}
       ${pinInput('pin', '4 ank ka PIN', !!L.phone)}
-      <button type="submit" ${L.busy || !cloud.sb ? 'disabled' : ''} class="min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg disabled:opacity-60">${L.busy ? 'Login ho raha hai…' : 'Login'}</button>
+      ${submitBtn(L.busy, 'Login', 'Login ho raha hai…')}
     </form>
-    <p class="font-body text-body-sm text-light-on-surface-variant text-center">PIN bhool gaye? App admin se PIN reset karwao.<br>Login ke baad app bina internet ke bhi chalta hai.</p>`;
+    <div class="flex items-center justify-between gap-3 -mt-2">${forgot}</div>`;
+}
+
+function viewLoginOtp() {
+  const L = cloud.login;
+  if (L.step === 'otp') {
+    const wait = Math.max(0, Math.ceil((L.resendAt - Date.now()) / 1000));
+    return `${loginHead('OTP daalo', `+91 ${esc(L.phone)} pe SMS se 6 ank ka OTP aaya hoga.`)}
+      <form data-form="login-otp" class="flex flex-col gap-3">
+        ${loginErr()}
+        <input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus placeholder="• • • • • •" aria-label="OTP"
+          class="field text-center font-mono text-[24px] tracking-[0.45em] placeholder:tracking-normal">
+        ${submitBtn(L.busy, 'Aage badho', 'Check ho raha hai…')}
+        <div class="flex items-center justify-between">
+          <button type="button" data-act="login-change" class="btn-text">Number badlo</button>
+          <button type="button" data-act="login-resend" ${wait ? 'disabled' : ''} class="btn-text disabled:text-ink-2 tabular-nums" id="resend-btn">${wait ? `Dobara bhejo (${wait}s)` : 'OTP dobara bhejo'}</button>
+        </div>
+      </form>`;
+  }
+  if (L.step === 'newpin') {
+    return `${loginHead('Naya PIN chuno', 'Agli baar bina OTP ke isi PIN se login kar paoge.')}
+      <form data-form="login-newpin" class="flex flex-col gap-3">
+        ${loginErr()}
+        ${pinInput('pin', 'Naya PIN', true)}
+        ${pinInput('pin2', 'Wahi PIN dobara', false)}
+        ${submitBtn(L.busy, 'PIN save karo', 'Save ho raha hai…')}
+      </form>`;
+  }
+  return `${loginHead(L.reset ? 'Naya PIN banao' : 'Login karo', L.reset ? 'Number pe OTP aayega, uske baad naya PIN chun lena.' : 'Number daalo, SMS pe OTP aayega. Naya number ho to account apne aap banega.')}
+    <form data-form="login-phone" class="flex flex-col gap-3">
+      ${noNet()}${loginErr()}
+      ${phoneInput(true)}
+      ${submitBtn(L.busy, 'OTP bhejo', 'Bhej rahe hain…')}
+    </form>
+    <div class="flex items-center justify-between gap-3 -mt-2">
+      ${L.reset ? '<button type="button" data-act="login-mode" data-v="pin" class="btn-text">Wapas</button>' : '<button type="button" data-act="login-mode" data-v="pin" class="btn-text">PIN se login</button>'}
+    </div>`;
+}
+
+function rerenderLogin() { if (ui.route === 'login') $('#view').innerHTML = viewLogin(); }
+
+// Shared end of every login path: open the store and land on the right screen.
+async function completeLogin(session) {
+  const { data, error } = await cloud.sb.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token });
+  if (error) throw error;
+  cloud.user = data.user;
+  await attachStore();
+  const L = cloud.login;
+  L.busy = false; L.step = 'phone'; L.reset = false; L.error = '';
+  const fresh = state.shop.name === 'My Kirana Store';
+  go(fresh ? '#/settings' : '#/home');
+  if (fresh) setTimeout(() => toast('Swagat hai! Pehle apni dukaan ka naam aur UPI ID daal do.', 3500), 300);
+}
+
+async function callFn(name, body) {
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY },
+    body: JSON.stringify(body),
+  });
+  const j = await res.json().catch(() => ({}));
+  return { ok: res.ok, j };
 }
 
 async function pinAuth(action, phone, pin) {
   const L = cloud.login;
   L.busy = true; L.error = ''; L.phone = phone; rerenderLogin();
   try {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/pin-auth`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY },
-      body: JSON.stringify({ action, phone, pin }),
-    });
-    const j = await res.json().catch(() => ({}));
+    const { ok, j } = await callFn('pin-auth', { action, phone, pin });
     if (j.error === 'no_account') { L.busy = false; L.step = 'new'; rerenderLogin(); return; }
     if (j.error === 'exists') { L.busy = false; L.step = 'phone'; L.error = 'Is number pe pehle se account hai. Apna PIN daal ke login karo.'; rerenderLogin(); return; }
-    if (j.error === 'wrong_pin') throw new Error(`PIN galat hai. ${j.left} try aur baaki hain.`);
+    if (j.error === 'no_pin') throw new Error(FIREBASE_CONFIG ? 'Is number pe abhi PIN nahi bana. "OTP se login" dabao.' : 'Is number pe PIN nahi bana. Admin se PIN reset karwao.');
+    if (j.error === 'wrong_pin') throw new Error(`PIN galat hai. ${j.left} baar aur try kar sakte ho.`);
     if (j.error === 'locked') throw new Error(`Bahut baar galat PIN. ${j.minutes} minute baad try karo.`);
-    if (!res.ok || !j.access_token) throw new Error(j.error === 'server' ? 'Server me dikkat hai, thodi der baad try karo.' : 'Login nahi ho paya, dobara try karo.');
-    const { data, error } = await cloud.sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
-    if (error) throw error;
-    cloud.user = data.user;
-    await attachStore();
-    L.busy = false; L.step = 'phone';
-    go(state.shop.name === 'My Kirana Store' ? '#/settings' : '#/home');
-    if (state.shop.name === 'My Kirana Store') setTimeout(() => toast('Swagat hai! Pehle apni dukaan ka naam aur UPI ID daalo.', 3500), 300);
+    if (!ok || !j.access_token) throw new Error(j.error === 'server' ? 'Server me dikkat hai, thodi der baad try karo.' : 'Login nahi ho paya, dobara try karo.');
+    await completeLogin(j);
   } catch (e) {
     L.busy = false;
     L.error = /fetch|network/i.test(String(e && e.message)) ? 'Internet nahi hai. Net chalu karke dobara try karo.' : String((e && e.message) || e);
@@ -167,79 +252,76 @@ async function pinAuth(action, phone, pin) {
   }
 }
 
-function viewLogin() {
-  if (AUTH_MODE === 'pin') return viewLoginPin();
-  const L = cloud.login;
-  const err = L.error ? `<p role="alert" class="rounded bg-light-error-container text-light-on-error-container px-gutter-md py-gutter-sm font-body text-body-md">${esc(L.error)}</p>` : '';
-  const noClient = !cloud.sb ? `<p class="rounded bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-md">Pehli baar login ke liye internet chahiye.</p>` : '';
-  const head = `
-    <div class="flex flex-col items-center text-center gap-gutter-md pt-gutter-xl">
-      <div class="w-16 h-16 rounded-lg bg-light-primary text-light-on-primary flex items-center justify-center">${icon('storefront', 'text-headline-lg', true)}</div>
-      <h1 class="font-display text-display-lg-mobile text-light-on-surface">KiranaKhata</h1>
-      <p class="font-body text-body-md text-light-on-surface-variant">Stock, billing aur udhar. Sab data aapke account me safe.</p>
-    </div>`;
-  if (L.step === 'otp') {
-    const wait = Math.max(0, Math.ceil((L.resendAt - Date.now()) / 1000));
-    return `${head}
-      <form data-form="login-otp" class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-        <div><h2 class="font-title text-title-lg">OTP daalo</h2>
-        <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">+91 ${esc(L.phone)} pe 6 ank ka OTP bheja hai</p></div>
-        ${err}
-        <input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required autofocus placeholder="••••••" aria-label="OTP"
-          class="w-full min-h-[56px] rounded bg-light-surface-container-lowest border border-light-outline-variant/60 px-gutter-md text-center font-mono text-[24px] tracking-[0.5em] focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-        <button type="submit" ${L.busy ? 'disabled' : ''} class="min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg disabled:opacity-60">${L.busy ? 'Check ho raha hai…' : 'Verify & Login'}</button>
-        <div class="flex items-center justify-between">
-          <button type="button" data-act="login-change" class="font-label text-label-md text-light-primary min-h-[40px]">Number badlo</button>
-          <button type="button" data-act="login-resend" ${wait ? 'disabled' : ''} class="font-label text-label-md text-light-primary min-h-[40px] disabled:text-light-on-surface-variant tabular-nums" id="resend-btn">${wait ? `Dobara bhejo (${wait}s)` : 'OTP dobara bhejo'}</button>
-        </div>
-      </form>`;
-  }
-  return `${head}
-    <form data-form="login-phone" class="rounded-md bg-light-surface-container-lowest p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
-      <div><h2 class="font-title text-title-lg">Mobile number se login</h2>
-      <p class="font-body text-body-sm text-light-on-surface-variant">Naya account apne aap ban jayega</p></div>
-      ${noClient}${err}
-      <div class="flex items-center gap-gutter-sm min-h-[56px] rounded bg-light-surface-container-lowest border border-light-outline-variant/60 px-gutter-md focus-within:border-light-primary focus-within:ring-1 focus-within:ring-light-primary">
-        <span class="font-title text-title-md text-light-on-surface-variant">+91</span>
-        <input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="10" pattern="[6-9][0-9]{9}" required autofocus value="${esc(L.phone)}" placeholder="98XXXXXXXX" aria-label="Mobile number"
-          class="w-full bg-transparent border-none p-0 font-title text-title-lg tabular-nums tracking-wider focus:ring-0">
-      </div>
-      <button type="submit" ${L.busy || !cloud.sb ? 'disabled' : ''} class="min-h-[48px] rounded bg-light-primary text-light-on-primary font-label text-label-lg disabled:opacity-60">${L.busy ? 'Bhej raha hoon…' : 'Send OTP'}</button>
-    </form>
-    <p class="font-body text-body-sm text-light-on-surface-variant text-center">Login ke baad app bina internet ke bhi chalta hai.</p>`;
+/* SMS OTP: Firebase sends the SMS and checks the code; Supabase function otp-auth turns that into a session. */
+let fb = null;
+async function firebaseAuth() {
+  if (fb) return fb;
+  const [{ initializeApp }, A] = await Promise.all([
+    import(`${FIREBASE_SDK}/firebase-app.js`),
+    import(`${FIREBASE_SDK}/firebase-auth.js`),
+  ]);
+  const auth = A.getAuth(initializeApp(FIREBASE_CONFIG));
+  auth.useDeviceLanguage();
+  fb = { A, auth };
+  return fb;
 }
 
-function rerenderLogin() { if (ui.route === 'login') $('#view').innerHTML = viewLogin(); }
+function resetRecaptcha() {
+  try { if (cloud.recaptcha) cloud.recaptcha.clear(); } catch { /* already gone */ }
+  cloud.recaptcha = null;
+  const box = document.getElementById('recaptcha-box');
+  if (box) box.innerHTML = '';
+}
 
-async function sendOtp(phone) {
+async function sendOtp(phone, resend) {
   const L = cloud.login;
   L.busy = true; L.error = ''; L.phone = phone; rerenderLogin();
-  const { error } = await cloud.sb.auth.signInWithOtp({ phone: '+91' + phone }).catch((e) => ({ error: e }));
-  L.busy = false;
-  if (error) { L.error = friendlyError(error); rerenderLogin(); return; }
-  L.step = 'otp'; L.resendAt = Date.now() + 60000;
-  rerenderLogin();
-  clearInterval(L.tick);
-  L.tick = setInterval(() => {
-    const b = document.getElementById('resend-btn');
-    if (!b || ui.route !== 'login') { clearInterval(L.tick); return; }
-    const wait = Math.max(0, Math.ceil((L.resendAt - Date.now()) / 1000));
-    b.disabled = !!wait; b.textContent = wait ? `Dobara bhejo (${wait}s)` : 'OTP dobara bhejo';
-    if (!wait) clearInterval(L.tick);
-  }, 1000);
+  try {
+    const { A, auth } = await firebaseAuth();
+    if (resend) resetRecaptcha();
+    if (!cloud.recaptcha) cloud.recaptcha = new A.RecaptchaVerifier(auth, 'recaptcha-box', { size: 'invisible' });
+    cloud.confirm = await A.signInWithPhoneNumber(auth, '+91' + phone, cloud.recaptcha);
+    L.busy = false; L.step = 'otp'; L.resendAt = Date.now() + 60000;
+    rerenderLogin();
+    clearInterval(L.tick);
+    L.tick = setInterval(() => {
+      const b = document.getElementById('resend-btn');
+      if (!b || ui.route !== 'login') { clearInterval(L.tick); return; }
+      const wait = Math.max(0, Math.ceil((L.resendAt - Date.now()) / 1000));
+      b.disabled = !!wait; b.textContent = wait ? `Dobara bhejo (${wait}s)` : 'OTP dobara bhejo';
+      if (!wait) clearInterval(L.tick);
+    }, 1000);
+  } catch (e) {
+    resetRecaptcha();
+    L.busy = false; L.error = friendlyError(e); rerenderLogin();
+  }
 }
 
-async function verifyOtp(token) {
+async function verifyOtp(code) {
   const L = cloud.login;
   L.busy = true; L.error = ''; rerenderLogin();
   try {
-    const { data, error } = await cloud.sb.auth.verifyOtp({ phone: '+91' + L.phone, token, type: 'sms' });
-    if (error) throw error;
-    cloud.user = data.user;
-    await attachStore();
-    L.busy = false; L.step = 'phone';
-    go(state.shop.name === 'My Kirana Store' ? '#/settings' : '#/home');
-    if (state.shop.name === 'My Kirana Store') setTimeout(() => toast('Swagat hai! Pehle apni dukaan ka naam aur UPI ID daalo.', 3500), 300);
+    const cred = await cloud.confirm.confirm(code);
+    cloud.idToken = await cred.user.getIdToken();
+    if (L.reset) { L.busy = false; L.step = 'newpin'; rerenderLogin(); return; }
+    await finishOtp(null);
+  } catch (e) {
+    L.busy = false; L.error = friendlyError(e); rerenderLogin();
+  }
+}
+
+async function finishOtp(newPin) {
+  const L = cloud.login;
+  L.busy = true; L.error = ''; rerenderLogin();
+  try {
+    const { ok, j } = await callFn('otp-auth', newPin ? { idToken: cloud.idToken, newPin } : { idToken: cloud.idToken });
+    if (j.error === 'stale') { L.step = 'phone'; throw new Error('Der ho gayi. Naya OTP mangao.'); }
+    if (j.error === 'not_configured') { L.mode = 'pin'; L.step = 'phone'; throw new Error('SMS login abhi server pe chalu nahi hua. Abhi PIN se login karo.'); }
+    if (!ok || !j.access_token) throw new Error(j.error === 'server' ? 'Server me dikkat hai, thodi der baad try karo.' : 'Login nahi ho paya, dobara OTP mangao.');
+    cloud.idToken = null;
+    if (fb) fb.A.signOut(fb.auth).catch(() => {}); // the Supabase session is the one that matters
+    await completeLogin(j);
+    if (newPin) setTimeout(() => toast('Naya PIN save ho gaya'), 400);
   } catch (e) {
     L.busy = false; L.error = friendlyError(e); rerenderLogin();
   }
@@ -283,7 +365,7 @@ function applyStoreRow(r) {
 }
 
 async function logout() {
-  if (!confirm('Logout karna hai? Is phone se data hat jayega (cloud me safe rahega).')) return;
+  if (!confirm('Logout karna hai? Is phone se data hat jayega, cloud me safe rahega.')) return;
   if (navigator.onLine) {
     for (let i = 0; cloud.syncing && i < 50; i++) await new Promise((r) => setTimeout(r, 200));
     await sync();
@@ -444,7 +526,7 @@ function softRefresh() {
 
 async function cloudWipe() {
   if (!loggedIn()) return true;
-  if (!navigator.onLine) { toast('Fresh Start ke liye internet chahiye'); return false; }
+  if (!navigator.onLine) { toast('Sab mitane ke liye internet chahiye'); return false; }
   try {
     must(await cloud.sb.from('products').delete().eq('store_id', state.storeId));
     must(await cloud.sb.from('bills').delete().eq('store_id', state.storeId));

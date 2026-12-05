@@ -6,8 +6,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#FEF8F3",
-  "theme_color": "#973311",
+  "background_color": "#F6F1E6",
+  "theme_color": "#F6F1E6",
   "lang": "en-IN",
   "categories": ["business", "productivity", "finance"],
   "icons": [
@@ -16,7 +16,7 @@
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "New Invoice", "url": "./#/invoice", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Scan Barcode", "url": "./#/scan", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Naya bill", "url": "./#/invoice", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Barcode scan", "url": "./#/scan", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

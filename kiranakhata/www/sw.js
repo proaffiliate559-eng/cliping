@@ -1,5 +1,5 @@
 // Offline support: app files are pre-cached; Google Fonts are cached on first use.
-const VERSION = 'kk-v3';
+const VERSION = 'kk-v4';
 const SHELL = ['./', 'index.html', 'app.js', 'styles.css', 'manifest.webmanifest', 'vendor/qrcode.js', 'vendor/supabase.js', 'cloud.js', 'vendor/zxing.min.js', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
