@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>KiranaKhata</title>
+  <meta name="description" content="Dukaan ka stock, bill aur udhar ek jagah. Bina internet ke bhi chalta hai.">
+  <meta name="theme-color" content="#F6F1E6">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="KiranaKhata">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&family=Fira+Code:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@300..500,0..1&display=block" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-paper text-ink antialiased">
+  <div id="app" class="min-h-screen w-full max-w-[430px] mx-auto flex flex-col pb-24">
+    <header id="topbar" class="sticky top-0 z-20 bg-paper/95 backdrop-blur border-b border-line px-page-margin py-2.5 flex items-center justify-between gap-3" style="padding-top: max(10px, env(safe-area-inset-top));"></header>
+    <main id="view" class="px-page-margin pt-gutter-lg flex flex-col gap-section"></main>
+  </div>
+
+  <nav id="bottomnav" aria-label="Primary navigation" class="fixed bottom-0 left-0 right-0 max-w-[430px] mx-auto z-30 bg-card border-t border-line grid grid-cols-4" style="padding-bottom: max(6px, env(safe-area-inset-bottom));"></nav>
+
+  <div id="sheet-root"></div>
+  <div id="toast" role="status" aria-live="polite" class="toast fixed left-1/2 bottom-24 z-[60] max-w-[360px] w-[calc(100%-32px)] px-4 py-3 rounded-md bg-ink text-paper text-sm font-medium pointer-events-none"></div>
+  <div id="print-area"></div>
+  <div id="recaptcha-box"></div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="cloud.js"></script>
+  <script src="app.js"></script>
+  <script src="business.js"></script>
+</body>
+</html>
