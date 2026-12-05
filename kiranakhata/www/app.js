@@ -73,7 +73,8 @@ function freshState(withDemo) {
   const products = withDemo ? demoProducts() : [];
   return {
     v: 1,
-    shop: { name: 'Gupta Kirana Store', counter: 'Counter 1', phone: '', address: '', upi: '', lowDefault: 5 },
+    shop: { name: withDemo ? 'Gupta Kirana Store' : '', counter: 'Counter 1', phone: '', address: '', upi: '', lowDefault: 5,
+      ownerName: '', shopType: '', city: '', area: '', pincode: '', lat: null, lng: null, onboarded: !!withDemo },
     products,
     bills: withDemo ? demoBills(products) : [],
     seq: 1043,
@@ -87,7 +88,10 @@ function load() {
   try { state = JSON.parse(localStorage.getItem(KEY)); } catch { state = null; }
   if (!state || !Array.isArray(state.products)) { state = freshState(false); save(true); }
   state.cart = state.cart || newCart();
+  const hadFlag = state.shop && 'onboarded' in state.shop;
   state.shop = Object.assign(freshState(false).shop, state.shop || {});
+  // Phones that used the app before setup existed already have a shop running.
+  if (!hadFlag) state.shop.onboarded = state.products.length > 0 || state.bills.length > 0;
 }
 function save(noSync) {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -141,6 +145,8 @@ function renderHeader() {
     bills: ['Bill aur udhar', ''],
     settings: ['Dukaan ki settings', syncBadge()],
     login: ['', ''],
+    reports: ['Dukaan ka hisaab', syncBadge()],
+    plans: ['Plan aur payment', ''],
   };
   const [sub, right] = map[ui.route] || map.home;
   $('#topbar').innerHTML = `
@@ -154,13 +160,13 @@ function renderHeader() {
 }
 
 function renderNav() {
-  const hide = ui.route === 'login';
+  const hide = ['login', 'setup', 'blocked'].includes(ui.route);
   $('#bottomnav').classList.toggle('hidden', hide);
   $('#topbar').classList.toggle('hidden', hide);
   const tabs = [['home', 'storefront', 'Dukaan'], ['inventory', 'inventory_2', 'Maal'], ['invoice', 'receipt_long', 'Bill'], ['scan', 'barcode_scanner', 'Scan']];
   const cartN = state.cart.items.length;
   $('#bottomnav').innerHTML = tabs.map(([r, ic, label]) => {
-    const on = ui.route === r || (r === 'home' && (ui.route === 'bills' || ui.route === 'settings'));
+    const on = ui.route === r || (r === 'home' && ['bills', 'settings', 'reports', 'plans'].includes(ui.route));
     const dot = r === 'invoice' && cartN && ui.route !== 'invoice'
       ? `<span class="absolute -top-1 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-red text-white text-[10.5px] font-bold leading-[17px] text-center tabular-nums">${cartN}</span>` : '';
     return `<a href="#/${r}" ${on ? 'aria-current="page"' : ''} class="relative flex flex-col items-center justify-center gap-0.5 pt-2 pb-1 min-h-[54px] ${on ? 'text-pen' : 'text-ink-2'}">
@@ -255,9 +261,6 @@ function viewHome() {
     const pct = Math.round(((tTotal - yTotal) / yTotal) * 100);
     trend = pct === 0 ? ' · kal jitna' : ` · <span class="${pct > 0 ? 'text-green' : 'text-red'}">kal se ${Math.abs(pct)}% ${pct > 0 ? 'zyada' : 'kam'}</span>`;
   }
-  const pending = bills.filter((b) => b.mode === 'Udhar' && !b.paid);
-  const pendingAmt = pending.reduce((s, b) => s + b.total, 0);
-  const debtors = [...new Set(pending.map((b) => b.customer?.name || 'Bina naam'))];
   const low = state.products.filter((p) => stockStatus(p) !== 'ok').sort((a, b) => a.stock - b.stock);
   const recent = bills.slice().sort((a, b) => b.ts - a.ts).slice(0, 5);
   const cartN = state.cart.items.length;
@@ -272,6 +275,7 @@ function viewHome() {
       <span class="shrink-0 text-sm font-semibold text-pen">Stock bharo</span></button>`).join('');
 
   return `
+    ${planBanner()}
     <section aria-label="Aaj ki bikri" class="margin-rule pl-3.5">
       <p class="text-sm text-ink-2">Aaj ki bikri</p>
       <p class="text-amount-xl tabular-nums">${rs(tTotal)}</p>
@@ -284,14 +288,7 @@ function viewHome() {
       <a href="#/scan" class="btn-line min-h-[54px] px-5" aria-label="Barcode scan">${icon('barcode_scanner', 'text-[21px]')}Scan</a>
     </section>
 
-    ${pending.length ? `
-    <a href="#/bills?f=udhar" class="block-card px-3 py-3 flex items-center justify-between gap-3 border-l-[3px] border-l-red">
-      <span class="min-w-0">
-        <span class="block font-semibold">Udhar baaki</span>
-        <span class="block text-xs text-ink-2 truncate">${esc(debtors.slice(0, 2).join(', '))}${debtors.length > 2 ? ` aur ${debtors.length - 2}` : ''}</span>
-      </span>
-      <span class="flex items-center gap-1 shrink-0"><span class="text-amount-lg text-red tabular-nums">${rs(pendingAmt)}</span>${icon('chevron_right', 'text-[20px] text-ink-2')}</span>
-    </a>` : ''}
+    ${hisaabGrid()}
 
     <section aria-label="Kam stock">
       ${sectionHead(low.length ? `Maal kam hai <span class="text-ink-2 font-normal">(${low.length})</span>` : 'Stock', low.length > 5 ? '#/inventory?f=low' : '', 'Sab dekho')}
@@ -475,7 +472,7 @@ function addToCart(p, qty = 1) {
   const c = state.cart;
   const ex = c.items.find((i) => i.pid === p.id);
   if (ex) ex.qty += qty;
-  else c.items.push({ key: uid(), pid: p.id, name: p.name, price: p.price, qty });
+  else c.items.push({ key: uid(), pid: p.id, name: p.name, price: p.price, cost: p.cost ?? null, qty });
   save();
 }
 
@@ -544,6 +541,12 @@ function viewSettings() {
     <form data-form="settings" class="flex flex-col gap-3">
       <h2 class="text-h2">Dukaan</h2>
       ${field('Dukaan ka naam', 'name', s.name, 'required maxlength="60"')}
+      ${field('Malik ka naam', 'ownerName', s.ownerName, 'maxlength="50"')}
+      <div class="grid grid-cols-2 gap-3">
+        ${field('Shehar', 'city', s.city, 'maxlength="40"')}
+        ${field('Pincode', 'pincode', s.pincode, 'inputmode="numeric" maxlength="6" pattern="[0-9]{6}"')}
+      </div>
+      ${field('Area / mohalla', 'area', s.area, 'maxlength="60"')}
       ${field('Counter / chhoti line (bill pe)', 'counter', s.counter, 'maxlength="40"')}
       ${field('Phone (bill pe chhapega)', 'phone', s.phone, 'type="tel" inputmode="tel" maxlength="15"')}
       ${field('Pata', 'address', s.address, 'maxlength="120"')}
@@ -551,6 +554,14 @@ function viewSettings() {
       ${field('"Kam stock" kab dikhaye (kitne bache ho)', 'lowDefault', s.lowDefault, 'type="number" inputmode="numeric" min="0"')}
       <button type="submit" class="btn-pen">Save karo</button>
     </form>
+
+    <section class="flex flex-col gap-3 pt-5 border-t border-line">
+      <h2 class="text-h2">Plan</h2>
+      <a href="#/plans" class="block-card px-3 min-h-[52px] flex items-center justify-between gap-3">
+        <span><span class="block font-semibold">${PLANS[currentPlan()].name}</span><span class="block text-xs text-ink-2">${planLine()}</span></span>
+        <span class="flex items-center text-sm font-semibold text-pen shrink-0">Plan dekho${icon('chevron_right', 'text-[20px]')}</span></a>
+      <a href="#/reports" class="block-card px-3 min-h-[48px] flex items-center justify-between"><span class="font-medium">Dukaan ka poora hisaab</span>${icon('chevron_right', 'text-[20px] text-ink-2')}</a>
+    </section>
 
     <section class="flex flex-col gap-3 pt-5 border-t border-line">
       <h2 class="text-h2">Account</h2>
@@ -579,7 +590,7 @@ function viewSettings() {
       ${installEvt ? `<button type="button" data-act="install" class="btn-pen">${icon('install_mobile', 'text-[20px]')}Phone pe app daalo</button>` : ''}
       <button type="button" data-act="wipe" class="btn-text justify-center text-red mt-2">Sab mitao, naye sire se shuru karo</button>
     </section>
-    <p class="text-xs text-ink-2 text-center pb-2">KiranaKhata 1.2</p>`;
+    <p class="text-xs text-ink-2 text-center pb-2">KiranaKhata 2.0</p>`;
 }
 
 /* ---------------------------------------------------------------- scanner */
@@ -912,6 +923,7 @@ function productSheet(p, presetCode, prefill) {
         ${field('Bechne ka rate ₹', 'price', p.price, 'required type="number" inputmode="decimal" min="0" step="0.01"')}
         ${field('MRP ₹', 'mrp', p.mrp, 'type="number" inputmode="decimal" min="0" step="0.01"')}
       </div>
+      ${field('Kharid rate ₹ (munafa dekhne ke liye, grahak ko nahi dikhega)', 'cost', p.cost ?? '', 'type="number" inputmode="decimal" min="0" step="0.01" placeholder="jis rate pe aap laaye"')}
       <div class="grid grid-cols-2 gap-3">
         ${field(isNew ? 'Abhi kitna hai' : 'Stock', 'stock', p.stock, 'type="number" inputmode="decimal" min="0" step="any" placeholder="0"')}
         <label class="flex flex-col gap-1">
@@ -1079,7 +1091,7 @@ function finalizeBill() {
   const t = cartTotals();
   const b = {
     id: uid(), no: state.seq, ts: Date.now(), customer: c.customer ? { ...c.customer } : null,
-    items: c.items.map(({ pid, name, price, qty }) => ({ pid, name, price, qty })),
+    items: c.items.map(({ pid, name, price, qty, cost }) => ({ pid, name, price, qty, cost: cost ?? product(pid)?.cost ?? null })),
     mode: c.mode, subtotal: t.subtotal, discount: t.discount, total: t.total, paid: c.mode !== 'Udhar',
   };
   b.items.forEach((i) => { const p = i.pid && product(i.pid); if (p) p.stock = Math.max(0, Math.round((p.stock - i.qty) * 1000) / 1000); });
@@ -1256,8 +1268,9 @@ const forms = {
     const barcode = normCode(fd.get('barcode'));
     const dup = barcode && state.products.find((p) => p.id !== id && codesMatch(p.barcode, barcode));
     if (dup) return toast(`Ye barcode pehle se "${dup.name}" pe laga hai`);
-    const lowRaw = String(fd.get('low') || '').trim();
+    const lowRaw = String(fd.get('low') || '').trim(), costRaw = String(fd.get('cost') || '').trim();
     const data = {
+      cost: costRaw === '' ? null : Math.max(0, num(costRaw)),
       name, price, barcode,
       category: String(fd.get('category') || '').trim(),
       mrp: num(fd.get('mrp'), 0) || price,
@@ -1266,7 +1279,7 @@ const forms = {
       low: lowRaw === '' ? null : Math.max(0, num(lowRaw)),
     };
     let p;
-    if (id) { p = product(id); Object.assign(p, data); state.cart.items.forEach((i) => { if (i.pid === id) { i.name = name; i.price = price; } }); }
+    if (id) { p = product(id); Object.assign(p, data); state.cart.items.forEach((i) => { if (i.pid === id) { i.name = name; i.price = price; i.cost = data.cost; } }); }
     else { p = { id: uid(), ...data }; state.products.push(p); }
     save();
     await closeSheet();
@@ -1333,6 +1346,7 @@ const forms = {
     s.counter = String(fd.get('counter') || '').trim();
     s.phone = String(fd.get('phone') || '').trim();
     s.address = String(fd.get('address') || '').trim();
+    for (const k of ['ownerName', 'city', 'area', 'pincode']) s[k] = String(fd.get(k) || '').trim();
     s.upi = String(fd.get('upi') || '').trim();
     s.lowDefault = Math.max(0, num(fd.get('lowDefault'), 5));
     save(); toast('Save ho gaya'); renderHeader();
@@ -1390,7 +1404,10 @@ function route() {
   const [path, qs] = raw.split('?');
   let next = views[path] ? path : 'home';
   if (!loggedIn()) next = 'login';
-  else if (next === 'login') next = 'home';
+  else if (cloud.blocked && next !== 'plans') next = 'blocked';
+  else if (!cloud.blocked && next === 'blocked') next = 'home';
+  else if (!state.shop.onboarded && next !== 'plans') next = 'setup';
+  else if (next === 'login' || (next === 'setup' && state.shop.onboarded)) next = 'home';
   if (ui.route === 'scan' && next !== 'scan') stopCamera();
   ui.route = next;
   ui.query = Object.fromEntries(new URLSearchParams(qs || ''));
@@ -1402,10 +1419,11 @@ function refresh(scrollTop) {
   renderHeader(); renderNav();
   if (ui.route === 'scan' && !scrollTop && $('#cam')) { renderScanResult(); return; }
   $('#view').innerHTML = views[ui.route]();
-  $('#view').className = `px-page-margin pt-5 flex flex-col ${ui.route === 'login' ? 'gap-6' : 'gap-section'}`;
+  $('#view').className = `px-page-margin pt-5 flex flex-col ${['login', 'setup', 'blocked'].includes(ui.route) ? 'gap-6' : 'gap-section'}`;
   if (ui.route === 'inventory') renderInventoryParts();
   if (ui.route === 'invoice') renderInvoiceParts();
   if (ui.route === 'bills') renderBillsParts();
+  if (ui.route === 'plans') loadPayHistory();
   if (ui.route === 'scan') { renderScanResult(); if (scrollTop) startCamera(); }
   if (scrollTop) window.scrollTo(0, 0);
 }
@@ -1416,7 +1434,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('hashchange', route);
-boot();
+// boot() runs at the end of business.js, once every screen is registered.
 // Keep the clock in the invoice header fresh.
 setInterval(() => { if (ui.route === 'invoice') renderHeader(); }, 30000);
 

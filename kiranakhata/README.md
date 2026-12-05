@@ -73,6 +73,56 @@ on conflict (name) do update set value = excluded.value;
 Testing ke liye Firebase → Authentication → Sign-in method → Phone → **Phone numbers for testing** me
 ek number + fixed OTP daal sakte ho; us pe SMS nahi jata, paisa nahi lagta.
 
+## Naya dukaandar: setup, hisaab aur plan
+
+**Pehli baar login** karne par dukaandar 2 step ka setup bharta hai:
+1. Dukaan ki jaankari: naam, malik ka naam, kis cheez ki dukaan, shehar, area, pincode, pata, UPI ID, aur chahe to map location.
+2. Dukaan ka maal: kirana ke ~45 aam saamaan ki list. Rate apne hisaab se badlo, ginti likho, aur "Ginti wale item jodo" dabao. Barcode scan karke ya apna item likh kar bhi jod sakte ho.
+
+**Home par "Dukaan ka hisaab"** dikhta hai: is mahine ki bikri, udhar baaki, stock balance (₹ me) aur kam ya khatam maal. **Poora hisaab** (`#/reports`) me ye sab hai:
+- aaj, 7 din, is mahina aur pichhla mahina ki bikri;
+- UPI, nakad aur udhar ka hisaab, aur kitna purana udhar wapas mila;
+- roz ki bikri ka chart;
+- munafa, sabse zyada bikne wala maal, har grahak ka udhar khata (WhatsApp pe yaad dilao) aur Excel (CSV) file. Ye charon Pro me milte hain.
+
+### Plan
+
+| | Free trial | Starter ₹499/mahina | Pro ₹999/mahina |
+|---|---|---|---|
+| Kitne din | 7 (signup se) | 30 | 30 |
+| Item | unlimited | 500 tak | unlimited |
+| Ek saath phone | 3 | 1 | 3 |
+| Bill, stock, udhar, scan, WhatsApp, UPI QR, backup | haan | haan | haan |
+| Munafa, top maal, udhar reminder, Excel file | haan | nahi | haan |
+
+- **Plan khatam hone par** naya bill aur naya maal band ho jaata hai. Purana data, udhar wapas lena aur backup chalte rehte hain.
+- **Phone ki limit:** ek naye phone par login karne se wo phone chalu ho jaata hai. Limit se zyada phone ho to sabse purana phone "doosre phone pe chal raha hai" screen dikhata hai.
+- Plan aur trial ki taareekh sirf server badal sakta hai (`guard_store_plan` trigger). App ise khud nahi badal sakti.
+
+### Razorpay chalu karna (online payment)
+
+Jab tak ye nahi hota, "Plan lo" dabane par app kehti hai "Online payment abhi chalu nahi hua".
+
+1. razorpay.com par account banao aur KYC poori karo. Pehle **Test mode** me try karo (key `rzp_test_` se shuru hoti hai).
+2. Razorpay Dashboard → Account & Settings → API Keys → key banao.
+3. Supabase Dashboard → Edge Functions → **Secrets** me ye daalo (chat me kabhi mat bhejo):
+   - `RAZORPAY_KEY_ID`
+   - `RAZORPAY_KEY_SECRET`
+   - `RAZORPAY_WEBHOOK_SECRET` (step 4 wala)
+4. Razorpay → Webhooks → Add:
+   - URL: `https://ogjpelldfhewalxjttxi.supabase.co/functions/v1/billing?webhook`
+   - Event: `order.paid`
+   - Secret: koi lamba password. Yahi step 3 me `RAZORPAY_WEBHOOK_SECRET` me daalo.
+5. Test card ya UPI se ₹499 ka payment karo. Plan turant "Starter" ho jayega.
+6. Sab sahi chale to Live mode ki keys se step 2–4 dobara karo.
+
+Payment ke baad app signature check karti hai (`billing` function, action `verify`). Agar phone beech me band ho jaye, to Razorpay ka webhook plan chalu kar deta hai. Ek payment do baar gine nahi jaata.
+
+**Haath se plan dena** (jaise nakad me paisa liya ho), Supabase SQL editor me:
+```sql
+select admin_set_plan('98xxxxxxxx', 'pro', 30);   -- 'starter' / 'pro' / 'trial' (trial badhana), kitne din
+```
+
 ## Phone pe kaise chalaye
 
 Camera aur install ke liye app **https** link pe hona chahiye. `www/` folder ko kisi bhi static host pe daal do
@@ -103,12 +153,13 @@ npm run serve      # http://localhost:5173
 ```
 kiranakhata/
   tailwind.config.js   rang, font, spacing
-  supabase/functions/  pin-auth (PIN login), otp-auth (Firebase OTP -> Supabase session)
+  supabase/functions/  pin-auth (PIN login), otp-auth (Firebase OTP -> Supabase session), billing (Razorpay)
   src/input.css        base styles, sheet/toast/scanner animation, print layout
   www/                 yahi deploy karna hai
     index.html
     app.js             poora app (screens, data, scanner, billing)
-    cloud.js           login, sync, shared catalog
+    cloud.js           login, sync, shared catalog, plan aur phone limit
+    business.js        setup, hisaab (reports), plan, Razorpay payment, plan ke hisaab se lock
     styles.css         built Tailwind CSS
     sw.js              offline cache
     manifest.webmanifest, icons/

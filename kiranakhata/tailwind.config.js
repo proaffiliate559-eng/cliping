@@ -11,7 +11,7 @@ const green = '#2F6B3E';
 const amber = '#8A5300';
 
 module.exports = {
-  content: ["./www/index.html", "./www/app.js", "./www/cloud.js"],
+  content: ["./www/index.html", "./www/app.js", "./www/cloud.js", "./www/business.js"],
   plugins: [require('@tailwindcss/forms')],
   theme: {
     extend: {

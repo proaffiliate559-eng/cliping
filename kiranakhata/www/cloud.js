@@ -19,11 +19,13 @@ const cloud = {
 // The same mapping is used for hashing local rows and rows from the server, so they compare equal.
 const H = (o) => JSON.stringify(o);
 const n0 = (v) => (v == null || v === '' ? null : Number(v));
-const pRow = (p) => ({ id: p.id, name: p.name, category: p.category || null, mrp: n0(p.mrp), price: Number(p.price) || 0, stock: Number(p.stock) || 0, unit: p.unit || null, barcode: p.barcode || null, low: n0(p.low) });
-const pFrom = (r) => ({ id: r.id, name: r.name, category: r.category || '', mrp: n0(r.mrp), price: Number(r.price) || 0, stock: Number(r.stock) || 0, unit: r.unit || 'pack', barcode: r.barcode || '', low: n0(r.low) });
+const pRow = (p) => ({ id: p.id, name: p.name, category: p.category || null, mrp: n0(p.mrp), price: Number(p.price) || 0, cost: n0(p.cost), stock: Number(p.stock) || 0, unit: p.unit || null, barcode: p.barcode || null, low: n0(p.low) });
+const pFrom = (r) => ({ id: r.id, name: r.name, category: r.category || '', mrp: n0(r.mrp), price: Number(r.price) || 0, cost: n0(r.cost), stock: Number(r.stock) || 0, unit: r.unit || 'pack', barcode: r.barcode || '', low: n0(r.low) });
 const bRow = (b) => ({ id: b.id, no: b.no, ts: Number(b.ts), customer: b.customer || null, items: b.items || [], mode: b.mode, subtotal: Number(b.subtotal) || 0, discount: Number(b.discount) || 0, total: Number(b.total) || 0, paid: !!b.paid, paid_mode: b.paidMode || null, paid_ts: b.paidTs ? Number(b.paidTs) : null, cancelled: !!b.cancelled });
 const bFrom = (r) => ({ id: r.id, no: r.no, ts: Number(r.ts), customer: r.customer || null, items: r.items || [], mode: r.mode, subtotal: Number(r.subtotal) || 0, discount: Number(r.discount) || 0, total: Number(r.total) || 0, paid: !!r.paid, paidMode: r.paid_mode || null, paidTs: r.paid_ts ? Number(r.paid_ts) : null, cancelled: !!r.cancelled });
-const shopRow = () => ({ name: state.shop.name || 'My Kirana Store', counter: state.shop.counter || null, phone: state.shop.phone || null, address: state.shop.address || null, upi: state.shop.upi || null, low_default: Number(state.shop.lowDefault) || 0, seq: state.seq });
+const shopRow = () => ({ name: state.shop.name || 'My Kirana Store', counter: state.shop.counter || null, phone: state.shop.phone || null, address: state.shop.address || null, upi: state.shop.upi || null, low_default: Number(state.shop.lowDefault) || 0, seq: state.seq,
+  owner_name: state.shop.ownerName || null, shop_type: state.shop.shopType || null, city: state.shop.city || null, area: state.shop.area || null,
+  pincode: state.shop.pincode || null, lat: state.shop.lat ?? null, lng: state.shop.lng ?? null, onboarded: !!state.shop.onboarded });
 
 function syncMeta() {
   state.synced = state.synced || {};
@@ -218,9 +220,7 @@ async function completeLogin(session) {
   await attachStore();
   const L = cloud.login;
   L.busy = false; L.step = 'phone'; L.reset = false; L.error = '';
-  const fresh = state.shop.name === 'My Kirana Store';
-  go(fresh ? '#/settings' : '#/home');
-  if (fresh) setTimeout(() => toast('Swagat hai! Pehle apni dukaan ka naam aur UPI ID daal do.', 3500), 300);
+  go('#/home'); // the router sends a new shop to setup first
 }
 
 async function callFn(name, body) {
@@ -356,11 +356,43 @@ async function attachStore() {
     state.lastSync = 0;
     save(true);
   }
+  await registerDevice(true);
   await sync();
 }
 
+/* ----------------------------------------------------- plan and devices */
+function deviceId() {
+  let id = localStorage.getItem('kiranakhata:device');
+  if (!id) { id = 'd' + uid() + uid(); localStorage.setItem('kiranakhata:device', id); }
+  return id;
+}
+function deviceLabel() {
+  const ua = navigator.userAgent;
+  const m = ua.match(/Android[^;)]*;\s*([^;)]+?)(?:\s+Build|\))/);
+  return (m ? m[1] : /iPhone/.test(ua) ? 'iPhone' : /Windows/.test(ua) ? 'Windows' : 'Phone').slice(0, 40);
+}
+async function registerDevice(claim) {
+  if (!cloud.sb || !navigator.onLine) return;
+  const { data, error } = await cloud.sb.rpc('register_device', { p_device: deviceId(), p_label: deviceLabel(), p_claim: !!claim });
+  if (error) { console.warn('device', error); return; }
+  const was = !!cloud.blocked;
+  cloud.blocked = data && data.allowed === false ? data : null;
+  if (was !== !!cloud.blocked) route();
+}
+async function refreshPlan() {
+  if (!cloud.sb || !navigator.onLine) return;
+  const { data, error } = await cloud.sb.rpc('plan_status');
+  if (error || !data) return;
+  const before = typeof currentPlan === 'function' ? currentPlan() : '';
+  state.plan = { ...data, offset: Date.parse(data.now) - Date.now() };
+  save(true);
+  if (typeof currentPlan === 'function' && currentPlan() !== before && ['home', 'reports', 'plans'].includes(ui.route)) refresh();
+}
+
 function applyStoreRow(r) {
-  Object.assign(state.shop, { name: r.name, counter: r.counter || '', phone: r.phone || '', address: r.address || '', upi: r.upi || '', lowDefault: Number(r.low_default) });
+  Object.assign(state.shop, { name: r.name, counter: r.counter || '', phone: r.phone || '', address: r.address || '', upi: r.upi || '', lowDefault: Number(r.low_default),
+    ownerName: r.owner_name || '', shopType: r.shop_type || '', city: r.city || '', area: r.area || '', pincode: r.pincode || '',
+    lat: r.lat ?? null, lng: r.lng ?? null, onboarded: !!r.onboarded || !!state.shop.onboarded });
   state.seq = Math.max(state.seq || 0, Number(r.seq) || 0);
 }
 
@@ -402,6 +434,8 @@ async function sync() {
     await pushAll();
     const changed = await pullAll();
     await pushCatalog();
+    await refreshPlan();
+    await registerDevice(false);
     state.lastSync = Date.now();
     save(true);
     setStatus('ok');
