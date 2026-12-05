@@ -17,9 +17,9 @@ export function FoodArt({ art, className = "" }: { art: Art; className?: string 
   );
 }
 
-export function FoodImage({ item, className = "", artClassName = "" }: { item: MenuItem; className?: string; artClassName?: string }) {
+export function FoodImage({ item, className = "", artClassName = "", position = "center" }: { item: MenuItem; className?: string; artClassName?: string; position?: string }) {
   if (item.image) {
-    return <img src={item.image} alt={item.name} className={`h-full w-full object-cover ${className}`} loading="lazy" />;
+    return <img src={item.image} alt={item.name} style={{ objectPosition: position }} className={`h-full w-full object-cover ${className}`} loading="lazy" />;
   }
   return (
     <div className={`flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_50%_40%,#fff6ea_0%,#f3e3cc_55%,#e9d3b4_100%)] ${className}`}>

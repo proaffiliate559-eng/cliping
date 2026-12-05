@@ -17,14 +17,17 @@ On Vercel: import the repo and set **Root Directory** to `shawarma-in`.
 ## Replace before launch
 | What | Where |
 |---|---|
-| Logo | `public/logo.svg`, `public/logo-icon.svg` (current files are placeholders), plus `app/icon.svg` favicon |
-| Food photos | add files to `public/images/` and set `image: "/images/…"` on items in `lib/menu.ts` (illustrations show until then) |
-| Hero photo | `Hero` in `app/page.tsx` (warm gradient backdrop now) |
-| Team photo / outlet gallery | `app/about/page.tsx` |
+| Fries box & sides photos | add files to `public/images/` and set `image: "/images/…"` in `lib/menu.ts` (illustrations show until then) |
 | Drink prices, combo price | `lib/menu.ts` |
 | Swiggy / Zomato / App Store / Play Store / Facebook / YouTube links | `lib/site.ts` |
 | Customer reviews (placeholders) | `REVIEWS` in `app/page.tsx` |
 | Legal text (placeholders) | `app/privacy`, `app/terms`, `app/refund` |
+
+## Logo & photos (from the brand book)
+Logo files in `public/` are vector traces of the brand-book logo: `logo.svg` (stacked, orange),
+`logo-white.svg`, `logo-charcoal.svg`, `logo-horizontal(-white).svg`, `logo-icon(-white).svg`; favicon `app/icon.svg`.
+Photos in `public/images/` are cropped from the brand book (web resolution). Swap in original high-res
+files with the same names when available.
 
 ## How ordering works
 The cart is stored in the browser. "Place order" and the contact form open WhatsApp

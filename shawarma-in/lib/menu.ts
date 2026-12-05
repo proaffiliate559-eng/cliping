@@ -29,13 +29,13 @@ export const CATEGORIES: { id: CategoryId; label: string; blurb: string }[] = [
 
 export const MENU: MenuItem[] = [
   // SHAWARMA
-  { id: "classic", name: "The Classic Shawarma", price: 89, category: "shawarma", tags: ["Bestseller"],
+  { id: "classic", image: "/images/wrap-classic.jpg", name: "The Classic Shawarma", price: 89, category: "shawarma", tags: ["Bestseller"],
     description: "Juicy chicken, melted cheese, crisp lettuce, tomato, onions, and signature sauce.",
     art: { kind: "wrap", variant: "classic" } },
-  { id: "spicy", name: "Spicy Special Shawarma", price: 109, category: "shawarma", tags: ["Spicy"],
+  { id: "spicy", image: "/images/wrap-spicy.jpg", name: "Spicy Special Shawarma", price: 109, category: "shawarma", tags: ["Spicy"],
     description: "Spicy chicken, jalapeños, slaw, spicy mayo.",
     art: { kind: "wrap", variant: "spicy" } },
-  { id: "bbq", name: "BBQ Shawarma", price: 119, category: "shawarma", tags: ["New"],
+  { id: "bbq", image: "/images/wrap-bbq.jpg", name: "BBQ Shawarma", price: 119, category: "shawarma", tags: ["New"],
     description: "Smoked chicken, onion rings, BBQ sauce, pickles, cheddar.",
     art: { kind: "wrap", variant: "bbq" } },
   // FRIES BOX
@@ -62,19 +62,19 @@ export const MENU: MenuItem[] = [
     description: "Juicy bites with your choice of dipping sauce.",
     art: { kind: "nuggets" } },
   // DRINKS (placeholder prices: confirm before launch)
-  { id: "chocolate-shake", name: "Chocolate Shake", price: 99, category: "drinks", tags: ["Bestseller"],
+  { id: "chocolate-shake", image: "/images/drink-chocolate.jpg", name: "Chocolate Shake", price: 99, category: "drinks", tags: ["Bestseller"],
     description: "Thick, creamy and loaded with real chocolate.",
     art: { kind: "drink", variant: "chocolate" } },
-  { id: "strawberry-shake", name: "Strawberry Shake", price: 99, category: "drinks",
+  { id: "strawberry-shake", image: "/images/drink-strawberry.jpg", name: "Strawberry Shake", price: 99, category: "drinks",
     description: "Sweet strawberries blended smooth with ice cream.",
     art: { kind: "drink", variant: "strawberry" } },
-  { id: "orange-juice", name: "Fresh Orange Juice", price: 79, category: "drinks", tags: ["Veg"],
+  { id: "orange-juice", image: "/images/drink-orange.jpg", name: "Fresh Orange Juice", price: 79, category: "drinks", tags: ["Veg"],
     description: "Squeezed fresh, served chilled.",
     art: { kind: "drink", variant: "orange" } },
-  { id: "mint-mojito", name: "Mint Mojito", price: 69, category: "drinks",
+  { id: "mint-mojito", image: "/images/drink-mojito.jpg", name: "Mint Mojito", price: 69, category: "drinks",
     description: "Fresh mint, lime and soda over crushed ice.",
     art: { kind: "drink", variant: "mojito" } },
-  { id: "lemonade", name: "Classic Lemonade", price: 49, category: "drinks",
+  { id: "lemonade", image: "/images/drink-lemonade.jpg", name: "Classic Lemonade", price: 49, category: "drinks",
     description: "Zesty, cool and just sweet enough.",
     art: { kind: "drink", variant: "lemonade" } },
 ];
@@ -88,6 +88,7 @@ export const COMBO: MenuItem = {
   category: "combo",
   description: "The Classic Shawarma + Onion Rings + Mint Mojito.",
   art: { kind: "wrap", variant: "classic" },
+  image: "/images/wrap-packaging.jpg",
 };
 
 export const ALL_ITEMS = [...MENU, COMBO];

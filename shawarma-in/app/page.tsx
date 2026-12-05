@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { ArrowRight, Bike, Clock, Droplets, Flame, MapPin, Quote } from "lucide-react";
-import { Blob, Btn, ConeMark, SectionHeading, Stars, TagChip } from "@/components/ui";
+import { Blob, Btn, Burst, Checker, ConeMark, SectionHeading, Stars, Swoosh, TagChip } from "@/components/ui";
 import { Reveal } from "@/components/reveal";
-import { FoodArt, FoodImage } from "@/components/food-art";
+import { FoodImage } from "@/components/food-art";
 import { AddButton } from "@/components/add-button";
 import { ComboButton } from "@/components/combo-button";
 import { AppleIcon, InstagramIcon, PlayIcon } from "@/components/icons";
-import { BESTSELLERS, COMBO, COMBO_PARTS, MENU, comboRegular, findItem, type Art } from "@/lib/menu";
+import { BESTSELLERS, COMBO, COMBO_PARTS, MENU, comboRegular, findItem } from "@/lib/menu";
 import { SITE, inr } from "@/lib/site";
 
 export default function Home() {
@@ -25,27 +25,42 @@ export default function Home() {
 }
 
 function Hero() {
-  const classic = findItem("classic")!;
   return (
     <section className="relative overflow-hidden bg-charcoal text-white">
-      {/* Warm "food photography" backdrop: swap for a real photo by adding a bg image here. */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_75%_45%,#8a3a0b_0%,#4a2310_35%,#1c1612_75%)]" aria-hidden />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_15%_110%,rgb(247_94_1/0.35),transparent_45%)]" aria-hidden />
-      <ConeMark className="-left-6 top-10 h-[420px] text-white/[0.04]" />
-      <Blob className="-right-40 -bottom-56 size-[34rem] rotate-180 text-orange/20" />
+      {/* Photo: right side on desktop, faded into charcoal so the headline stays readable */}
+      <div className="absolute inset-y-0 right-0 hidden w-[62%] md:block" aria-hidden>
+        <img src="/images/hero.jpg" alt="" className="h-full w-full object-cover object-[40%_50%]" />
+        <div className="absolute inset-0 bg-gradient-to-r from-charcoal via-charcoal/40 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-charcoal/80 to-transparent" />
+      </div>
+      <ConeMark className="-left-6 top-10 hidden h-[420px] text-white/[0.04] md:block" />
 
-      <div className="container-x relative grid items-center gap-6 pb-12 pt-10 md:grid-cols-2 md:gap-10 md:pb-24 md:pt-20 lg:min-h-[640px]">
-        <div className="order-2 md:order-1">
-          <p className="eyebrow mb-4 text-highlight">{SITE.tagline}</p>
+      <div className="container-x relative grid items-center pb-12 pt-8 md:min-h-[600px] md:grid-cols-[1.05fr_1fr] md:py-20 lg:min-h-[660px]">
+        <div>
+          <p className="eyebrow mb-4 flex items-center gap-3 text-highlight">
+            <span className="h-px w-8 bg-highlight" />{SITE.tagline}
+          </p>
           {/* Mobile headline */}
-          <h1 className="h1 md:hidden">
+          <h1 className="h1 relative uppercase italic md:hidden">
+            <Burst className="absolute -left-1 -top-7 w-7 -scale-x-100" />
             Your shawarma fix <span className="text-orange">starts here.</span>
           </h1>
           {/* Desktop headline */}
-          <h1 className="h1 hidden md:block">
+          <h1 className="h1 relative hidden uppercase italic md:block">
+            <Burst className="absolute -left-10 -top-6 w-9 -scale-x-100" />
             Real Shawarma.<br /><span className="text-orange">Real Flavour.</span>
           </h1>
           <p className="mt-4 max-w-md text-base text-white/80 md:mt-6 md:text-lg">Freshly carved. Boldly seasoned. Made for you.</p>
+
+          {/* Mobile photo */}
+          <div className="relative mt-6 overflow-hidden rounded-[24px] md:hidden">
+            <img src="/images/hero.jpg" alt="Classic shawarma wrap with shawarma.in packaging" className="aspect-[4/3] w-full object-cover object-[42%_50%]" />
+            <div className="absolute bottom-3 left-3 rounded-2xl bg-white px-3 py-2 text-charcoal shadow-lift">
+              <p className="text-[11px] font-medium text-charcoal/60">The Classic</p>
+              <p className="text-lg font-bold leading-none text-orange">{inr(findItem("classic")!.price)}</p>
+            </div>
+          </div>
+
           <div className="mt-7 flex flex-col gap-3 sm:flex-row md:mt-9">
             <Btn href="/menu" arrow size="lg">Explore Menu</Btn>
             <Btn href="/order" variant="ghost-light" size="lg">Order Now</Btn>
@@ -62,25 +77,14 @@ function Hero() {
             </div>
           </div>
         </div>
-
-        <div className="relative order-1 mx-auto w-full max-w-[300px] sm:max-w-[380px] md:order-2 md:max-w-[520px]">
-          <div className="absolute inset-[8%] rounded-full bg-orange/30 blur-3xl" aria-hidden />
-          <div className="relative aspect-square rounded-full bg-[radial-gradient(circle_at_50%_45%,#ffd9b0_0%,#f3a565_40%,#c45a17_75%,transparent_76%)]">
-            <div className="animate-float absolute inset-0">
-              {classic.image
-                ? <img src={classic.image} alt={classic.name} className="h-full w-full rounded-full object-cover" />
-                : <FoodArt art={classic.art} className="h-full w-full drop-shadow-2xl" />}
-            </div>
-          </div>
-          <div className="absolute -left-2 bottom-6 rounded-2xl bg-white px-4 py-3 text-charcoal shadow-lift md:-left-6 md:bottom-12">
+        <div className="relative hidden h-full md:block">
+          <div className="absolute bottom-6 right-0 rounded-2xl bg-white px-4 py-3 text-charcoal shadow-lift lg:bottom-10">
             <p className="text-xs font-medium text-charcoal/60">The Classic</p>
-            <p className="text-xl font-bold text-orange">{inr(classic.price)}</p>
-          </div>
-          <div className="absolute -right-1 top-4 rotate-6 rounded-full bg-highlight px-4 py-2 text-xs font-bold uppercase tracking-wider text-charcoal shadow-soft md:right-0 md:top-10">
-            Freshly carved
+            <p className="text-xl font-bold text-orange">{inr(findItem("classic")!.price)}</p>
           </div>
         </div>
       </div>
+      <Checker />
     </section>
   );
 }
@@ -163,7 +167,7 @@ function Offer() {
       <div className="container-x">
         <Reveal className="relative overflow-hidden rounded-[28px] bg-orange px-6 py-10 text-white md:px-14 md:py-14">
           <Blob className="-right-24 -top-24 size-80 text-white/10" />
-          <Blob className="-bottom-40 -left-32 size-96 rotate-180 text-black/10" />
+          <svg viewBox="0 0 400 300" className="pointer-events-none absolute -bottom-8 -left-10 w-72 rotate-180 opacity-30" aria-hidden><path d="M400 214C250 188 150 120 104 0H84c44 136 150 212 316 236z" fill="#fff" /><path d="M400 252C232 226 116 140 66 0H52c50 152 170 246 348 268z" fill="#fff" /></svg>
           <div className="relative grid items-center gap-8 md:grid-cols-2">
             <div>
               <span className="inline-flex items-center rounded-full bg-alert px-3 py-1 text-xs font-bold uppercase tracking-wider">Save {inr(save)}</span>
@@ -172,11 +176,9 @@ function Offer() {
               <p className="mt-3 max-w-md text-white/85">{parts.map((p) => p.name).join(" + ")}. <span className="line-through opacity-75">{inr(comboRegular)}</span></p>
               <ComboButton className="mt-7" />
             </div>
-            <div className="relative mx-auto flex h-56 w-full max-w-md items-end justify-center md:h-72">
-              <div className="absolute bottom-2 h-10 w-4/5 rounded-[50%] bg-black/15 blur-md" />
-              <FoodArt art={parts[2].art} className="relative -mr-10 h-[70%] -rotate-6" />
-              <FoodArt art={parts[0].art} className="relative z-10 h-full" />
-              <FoodArt art={parts[1].art} className="relative -ml-10 h-[65%]" />
+            <div className="relative mx-auto w-full max-w-md">
+              <img src="/images/packaging.jpg" alt="Shawarma combo in shawarma.in packaging" className="aspect-[4/3] w-full rounded-[22px] object-cover object-[45%_50%] shadow-lift" loading="lazy" />
+              <img src={parts[2].image} alt={parts[2].name} className="absolute -bottom-5 -left-4 h-36 w-24 rounded-2xl border-4 border-orange object-cover object-top shadow-lift md:h-44 md:w-28" loading="lazy" />
             </div>
           </div>
         </Reveal>
@@ -198,11 +200,9 @@ function Drinks() {
         <div className="no-scrollbar -mx-5 mt-8 flex snap-x gap-4 overflow-x-auto px-5 pb-4 md:mx-0 md:grid md:grid-cols-5 md:gap-5 md:overflow-visible md:px-0">
           {drinks.map((d, i) => (
             <Reveal key={d.id} delay={i * 70} className="w-40 shrink-0 snap-start md:w-auto">
-              <div className="group rounded-[20px] bg-beige p-4 text-center shadow-soft transition hover:-translate-y-1 hover:shadow-lift">
-                <div className={`mx-auto grid aspect-square w-full place-items-center rounded-full ${DRINK_TINT[d.id]}`}>
-                  {d.image
-                    ? <img src={d.image} alt={d.name} className="h-full w-full rounded-full object-cover" loading="lazy" />
-                    : <FoodArt art={d.art} className="h-[88%] w-[88%] transition duration-500 group-hover:-rotate-6 group-hover:scale-105" />}
+              <div className="group rounded-[20px] bg-beige p-3 text-center shadow-soft transition hover:-translate-y-1 hover:shadow-lift">
+                <div className={`overflow-hidden rounded-2xl ${DRINK_TINT[d.id]}`}>
+                  <div className="aspect-[3/4] transition duration-500 group-hover:scale-105"><FoodImage item={d} position="50% 20%" /></div>
                 </div>
                 <h3 className="mt-3 text-sm font-semibold md:text-base">{d.name}</h3>
                 <p className="mt-0.5 font-bold text-orange">{inr(d.price)}</p>
@@ -226,7 +226,7 @@ const REVIEWS = [
 function Reviews() {
   return (
     <section className="relative overflow-hidden bg-beige py-16 md:py-24">
-      <Blob className="-right-32 -top-32 size-96 text-orange/10" />
+      <Swoosh className="-right-8 -top-10 w-56 opacity-90 md:w-80" />
       <div className="container-x relative">
         <SectionHeading eyebrow="Reviews" title={<>Good food. <span className="text-orange">Good mood.</span></>} intro="Here's what our regulars say." />
         <div className="mt-10 grid gap-5 md:mt-14 md:grid-cols-3 md:gap-7">
@@ -277,7 +277,7 @@ function AppDownload() {
             <div className="relative mx-auto w-[240px] md:mt-12 md:w-[270px]">
               <div className="rounded-t-[2.6rem] border-[10px] border-b-0 border-[#0f0f0f] bg-ivory px-4 pb-6 pt-8 shadow-lift">
                 <div className="absolute left-1/2 top-3 h-5 w-20 -translate-x-1/2 rounded-full bg-[#0f0f0f]" />
-                <img src="/logo.svg" alt="" className="h-7 w-auto" />
+                <img src="/logo-horizontal.svg" alt="" className="h-7 w-auto" />
                 <p className="mt-4 text-[11px] font-medium text-charcoal/60">Hi there 👋</p>
                 <p className="text-lg font-bold leading-tight text-charcoal">Hungry? Let&apos;s fix that.</p>
                 <div className="mt-3 rounded-2xl bg-orange p-3 text-white">
@@ -305,13 +305,13 @@ function AppDownload() {
   );
 }
 
-const IG_TILES: { art: Art; bg: string }[] = [
-  { art: { kind: "wrap", variant: "classic" }, bg: "bg-[#f3a565]" },
-  { art: { kind: "fries", variant: "loaded" }, bg: "bg-beige" },
-  { art: { kind: "drink", variant: "mojito" }, bg: "bg-[#dcebc8]" },
-  { art: { kind: "nuggets" }, bg: "bg-[#fde3bd]" },
-  { art: { kind: "wrap", variant: "spicy" }, bg: "bg-charcoal" },
-  { art: { kind: "drink", variant: "strawberry" }, bg: "bg-[#f8d9e2]" },
+const IG_TILES = [
+  { src: "/images/wrap-classic.jpg", alt: "Classic shawarma wrap", pos: "50% 50%" },
+  { src: "/images/drinks.jpg", alt: "Shakes and mojitos", pos: "55% 60%" },
+  { src: "/images/storefront.jpg", alt: "The shawarma.in storefront", pos: "35% 40%" },
+  { src: "/images/friends.jpg", alt: "Friends enjoying shawarma", pos: "60% 50%" },
+  { src: "/images/uniform.jpg", alt: "shawarma.in uniform and cap", pos: "45% 50%" },
+  { src: "/images/delivery.jpg", alt: "shawarma.in delivery scooter", pos: "70% 50%" },
 ];
 
 function Instagram() {
@@ -328,8 +328,8 @@ function Instagram() {
           {IG_TILES.map((t, i) => (
             <Reveal key={i} delay={i * 60}>
               <a href={SITE.instagramUrl} target="_blank" rel="noopener noreferrer" aria-label={`Instagram post ${i + 1}`}
-                className={`group relative grid aspect-square place-items-center overflow-hidden rounded-xl md:rounded-2xl ${t.bg}`}>
-                <FoodArt art={t.art} className="h-[80%] w-[80%] transition duration-500 group-hover:scale-110" />
+                className="group relative block aspect-square overflow-hidden rounded-xl md:rounded-2xl">
+                <img src={t.src} alt={t.alt} style={{ objectPosition: t.pos }} className="h-full w-full object-cover transition duration-500 group-hover:scale-110" loading="lazy" />
                 <span className="absolute inset-0 grid place-items-center bg-orange/80 text-white opacity-0 transition group-hover:opacity-100">
                   <InstagramIcon className="size-8" />
                 </span>

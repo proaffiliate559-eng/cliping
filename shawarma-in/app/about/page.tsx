@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { Heart, Leaf, Sparkles, Zap, Store, Armchair, Package } from "lucide-react";
-import { Blob, Btn, ConeMark, PageHero, SectionHeading } from "@/components/ui";
+import { Blob, Btn, PageHero, SectionHeading } from "@/components/ui";
 import { Reveal } from "@/components/reveal";
-import { FoodArt } from "@/components/food-art";
-import { TeamIllustration } from "@/components/illustrations";
 import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = { title: "About", description: "The story of shawarma.in: authentic shawarma, fresh ingredients and Kerala roots." };
@@ -15,11 +13,10 @@ const VALUES = [
   { Icon: Zap, title: "Fast", text: "Hot food, quick service and delivery that doesn't keep you waiting." },
 ];
 
-// PLACEHOLDER gallery: set `src` to real photos in /public/images when ready.
 const GALLERY: { title: string; Icon: typeof Store; src?: string }[] = [
-  { title: "Our storefront", Icon: Store },
-  { title: "Inside the outlet", Icon: Armchair },
-  { title: "Packed with care", Icon: Package },
+  { title: "Our storefront", Icon: Store, src: "/images/storefront.jpg" },
+  { title: "Inside the outlet", Icon: Armchair, src: "/images/friends.jpg" },
+  { title: "Packed with care", Icon: Package, src: "/images/packaging.jpg" },
 ];
 
 export default function AboutPage() {
@@ -40,10 +37,8 @@ export default function AboutPage() {
             <Btn href="/menu" arrow className="mt-8">See the menu</Btn>
           </Reveal>
           <Reveal delay={120} className="relative">
-            <Blob className="-right-10 -top-10 size-72 text-orange/15" />
-            <div className="relative grid aspect-square place-items-center overflow-hidden rounded-[28px] bg-[radial-gradient(circle_at_50%_40%,#ffd9b0_0%,#f3a565_45%,#c45a17_100%)] shadow-lift">
-              <ConeMark className="left-6 top-6 h-40 text-white/15" />
-              <FoodArt art={{ kind: "wrap", variant: "classic" }} className="h-4/5 w-4/5" />
+            <div className="relative overflow-hidden rounded-[28px] shadow-lift">
+              <img src="/images/delivery.jpg" alt="shawarma.in outlet with a branded delivery scooter" className="aspect-[4/3] w-full object-cover md:aspect-square" loading="lazy" />
             </div>
           </Reveal>
         </div>
@@ -68,8 +63,7 @@ export default function AboutPage() {
         <div className="container-x">
           <SectionHeading eyebrow="The crew" title={<>The people behind <span className="text-orange">every wrap</span></>} intro="Our team in their beige-and-orange best, carving, rolling and smiling all day long." />
           <Reveal className="mt-10 overflow-hidden rounded-[28px] shadow-lift md:mt-14">
-            {/* Replace with: <img src="/images/team.jpg" alt="The shawarma.in team" className="w-full object-cover" /> */}
-            <TeamIllustration className="h-auto w-full" />
+            <img src="/images/team.jpg" alt="The shawarma.in team in beige polos with orange collars and orange caps" className="aspect-[4/3] w-full object-cover md:aspect-[16/9]" loading="lazy" />
           </Reveal>
         </div>
       </section>

@@ -17,9 +17,9 @@ export function Footer() {
       <div className="container-x relative grid gap-10 py-14 md:grid-cols-12 md:py-20">
         <div className="md:col-span-4">
           <Link href="/" className="inline-block p-2 -m-2" aria-label="shawarma.in home">
-            <img src="/logo.svg" alt="shawarma.in" width={180} height={46} className="h-11 w-auto min-w-[140px]" />
+            <img src="/logo.svg" alt="shawarma.in" width={142} height={100} className="h-24 w-auto" />
           </Link>
-          <p className="eyebrow mt-6">{SITE.tagline}</p>
+          <p className="eyebrow mt-6 flex items-center gap-3"><span className="h-px w-6 bg-orange" />{SITE.tagline}<span className="h-px w-6 bg-orange" /></p>
           <p className="mt-2 text-2xl font-semibold">{SITE.brandLine}</p>
           <div className="mt-6 flex gap-3">
             {socials.map(({ href, label, Icon }) => (

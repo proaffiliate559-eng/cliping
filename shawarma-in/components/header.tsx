@@ -38,7 +38,7 @@ export function Header() {
     <header className="sticky top-0 z-50 border-b border-charcoal/5 bg-ivory/90 backdrop-blur-md">
       <div className="container-x flex h-16 items-center justify-between gap-4 md:h-[76px]">
         <Link href="/" className="shrink-0 py-2" aria-label="shawarma.in home">
-          <img src="/logo.svg" alt="shawarma.in" width={160} height={41} className="h-9 w-auto min-w-[120px] md:h-10" />
+          <img src="/logo-horizontal.svg" alt="shawarma.in" width={168} height={40} className="h-9 w-auto md:h-10" />
         </Link>
 
         <nav className="hidden lg:block" aria-label="Main">

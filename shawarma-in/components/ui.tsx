@@ -73,15 +73,54 @@ export function SectionHeading({
 export function PageHero({ eyebrow, title, intro }: { eyebrow: string; title: string; intro?: string }) {
   return (
     <section className="relative overflow-hidden bg-beige">
-      <Blob className="-right-24 -top-24 size-72 text-orange/15 md:size-[28rem]" />
-      <Blob className="-bottom-32 -left-28 size-64 rotate-180 text-orange/10" />
-      <ConeMark className="right-[6%] top-1/2 hidden h-56 -translate-y-1/2 text-orange/[0.07] md:block" />
+      <Swoosh className="-right-10 -top-16 w-64 md:-right-6 md:w-[26rem]" />
+      <ConeMark className="right-[30%] top-1/2 hidden h-56 -translate-y-1/2 text-orange/[0.06] md:block" />
       <div className="container-x relative py-12 md:py-20">
         <p className="eyebrow mb-3">{eyebrow}</p>
-        <h1 className="h1 uppercase text-orange">{title}</h1>
+        <h1 className="h1 relative inline-block uppercase text-orange">
+          {title}
+          <Burst className="absolute -right-9 -top-3 w-7 md:-right-12 md:w-10" />
+        </h1>
         {intro && <p className="mt-3 max-w-xl text-charcoal/75 md:text-lg">{intro}</p>}
       </div>
+      <Checker />
     </section>
+  );
+}
+
+/** Orange-and-ivory checkered strip, as on the brand menu board. */
+export function Checker({ className = "" }: { className?: string }) {
+  return (
+    <div
+      aria-hidden
+      className={`h-3 w-full md:h-4 ${className}`}
+      style={{
+        backgroundImage:
+          "linear-gradient(45deg,var(--orange) 25%,transparent 25%,transparent 75%,var(--orange) 75%),linear-gradient(45deg,var(--orange) 25%,transparent 25%,transparent 75%,var(--orange) 75%)",
+        backgroundSize: "16px 16px",
+        backgroundPosition: "0 0,8px 8px",
+      }}
+    />
+  );
+}
+
+/** Three-stroke "sizzle" accent used next to headlines in the brand book. */
+export function Burst({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" className={`pointer-events-none ${className}`} aria-hidden fill="none" stroke="var(--orange)" strokeWidth="4.5" strokeLinecap="round">
+      <path d="M6 22 2 12M16 16 15 4M25 18l7-9" />
+    </svg>
+  );
+}
+
+/** Double curved band (orange + ivory) from the brand stationery and packaging. */
+export function Swoosh({ className = "", flip }: { className?: string; flip?: boolean }) {
+  return (
+    <svg viewBox="0 0 400 300" className={`pointer-events-none absolute ${flip ? "-scale-100" : ""} ${className}`} aria-hidden>
+      <path d="M400 0H120c40 90 130 160 280 190z" fill="var(--orange)" />
+      <path d="M400 214C250 188 150 120 104 0H84c44 136 150 212 316 236z" fill="var(--orange)" opacity="0.9" />
+      <path d="M400 252C232 226 116 140 66 0H52c50 152 170 246 348 268z" fill="var(--orange)" opacity="0.35" />
+    </svg>
   );
 }
 

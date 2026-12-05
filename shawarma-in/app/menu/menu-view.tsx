@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CATEGORIES, COMBO, COMBO_PARTS, MENU, comboRegular, findItem, type CategoryId, type MenuItem } from "@/lib/menu";
 import { inr } from "@/lib/site";
-import { FoodArt, FoodImage } from "@/components/food-art";
+import { FoodImage } from "@/components/food-art";
 import { AddButton } from "@/components/add-button";
 import { FloatingCart } from "@/components/mobile-order-bar";
 import { Reveal } from "@/components/reveal";
@@ -114,8 +114,10 @@ function ComboStrip() {
   const parts = COMBO_PARTS.map((id) => findItem(id)!);
   return (
     <div className="relative flex items-center gap-4 overflow-hidden rounded-[20px] bg-orange p-4 text-white shadow-orange md:gap-6 md:p-6">
-      <div className="hidden shrink-0 -space-x-6 sm:flex">
-        {parts.map((p) => <FoodArt key={p.id} art={p.art} className="size-14 md:size-20" />)}
+      <div className="hidden shrink-0 -space-x-4 sm:flex">
+        {parts.map((p) => (
+          <div key={p.id} className="size-14 overflow-hidden rounded-full border-[3px] border-orange bg-beige md:size-20"><FoodImage item={p} position="50% 30%" /></div>
+        ))}
       </div>
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider">
