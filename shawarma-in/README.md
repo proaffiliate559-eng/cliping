@@ -11,6 +11,20 @@ npm run dev   # http://localhost:3000
 
 On Vercel: import the repo and set **Root Directory** to `shawarma-in`.
 
+### Hostinger (shared / hPanel hosting)
+The whole site is static, so it runs on any Hostinger web hosting plan without Node.js.
+
+```bash
+npm run export          # builds plain HTML/CSS/JS into out/
+```
+
+1. hPanel → Websites → Manage → **File Manager** → open `public_html` (delete the default `default.php`/`index.php`).
+2. Upload the **contents** of `out/` (zip them, upload, then Extract). `index.html` must sit directly in `public_html`, together with the hidden `.htaccess`.
+3. hPanel → **Domains**: point your domain to this site; hPanel → **SSL**: install the free SSL.
+
+### Hostinger VPS / Node.js hosting
+`npm install && npm run build && npm start` (port 3000), behind Nginx or the plan's Node.js app setup.
+
 ## Pages
 `/` Home · `/menu` Menu (sticky tabs, cart) · `/order` Checkout · `/about` · `/contact` (Locations & Contact) · `/privacy` · `/terms` · `/refund`
 
