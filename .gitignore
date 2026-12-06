@@ -5,3 +5,6 @@ out
 next-env.d.ts
 .env*.local
 .env
+
+# Local build bundles (e.g. old Hostinger static zip)
+*.zip
