@@ -1,12 +1,28 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 
-// `npm run export` builds a plain static site in `out/` for shared hosting (e.g. Hostinger hPanel).
-const staticExport = process.env.STATIC_EXPORT === "1";
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+];
 
 const nextConfig: NextConfig = {
-  // This app lives in a subfolder of a repo that has its own lockfile.
   outputFileTracingRoot: path.join(__dirname),
-  ...(staticExport ? { output: "export" as const, trailingSlash: true } : {}),
+  poweredByHeader: false,
+  async headers() {
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      {
+        source: "/admin/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
+    ];
+  },
 };
+
 export default nextConfig;

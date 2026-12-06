@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { MapPin, Phone } from "lucide-react";
-import { LEGAL, SITE, telLink, waLink } from "@/lib/site";
+import { LEGAL, telLink, waLink } from "@/lib/site";
+import { getContent } from "@/lib/content/server";
 import { InstagramIcon } from "./icons";
 
 const EXPLORE = [
@@ -8,12 +9,6 @@ const EXPLORE = [
   { href: "/#offers", label: "Offers" },
   { href: "/contact#locations", label: "Locations" },
   { href: "/about", label: "About us" },
-];
-const HELP = [
-  { href: waLink("Hi shawarma.in! I'd like to track my order."), label: "Track order", external: true },
-  { href: "/order", label: "Order online" },
-  { href: "/contact#contact-form", label: "Contact" },
-  { href: waLink("Hi shawarma.in! I'm interested in a franchise."), label: "Franchise", external: true },
 ];
 const LEGAL_SHORT = ["Privacy policy", "Terms of use", "Refund policy"];
 
@@ -25,12 +20,20 @@ function FLink({ href, label, external, className }: { href: string; label: stri
   );
 }
 
-export function Footer() {
-  const socials = [
-    { href: SITE.instagramUrl, label: "Instagram", Icon: InstagramIcon, external: true },
-    { href: telLink, label: "Call us", Icon: Phone, external: false },
-    { href: SITE.mapLink, label: "Directions", Icon: MapPin, external: true },
+export async function Footer() {
+  const { settings: s } = await getContent();
+  const HELP = [
+    { href: waLink(s.whatsapp, `Hi ${s.name}! I'd like to track my order.`), label: "Track order", external: true },
+    { href: "/order", label: "Order online" },
+    { href: "/contact#contact-form", label: "Contact" },
+    { href: waLink(s.whatsapp, `Hi ${s.name}! I'm interested in a franchise.`), label: "Franchise", external: true },
   ];
+  const socials = [
+    { href: s.instagramUrl, label: "Instagram", Icon: InstagramIcon, external: true },
+    { href: telLink(s.phone), label: "Call us", Icon: Phone, external: false },
+    { href: s.mapLink, label: "Directions", Icon: MapPin, external: true },
+  ];
+  const logo = s.logo || "/figma/logo-orange.svg";
   const cols = [
     { title: "Explore", links: EXPLORE },
     { title: "Help", links: HELP },
@@ -44,8 +47,8 @@ export function Footer() {
       <div className="container-x hidden pb-8 pt-[72px] md:block">
         <div className="flex gap-16">
           <div className="flex-1">
-            <Link href="/" aria-label="shawarma.in home" className="inline-block">
-              <img src="/figma/logo-orange.svg" alt="shawarma.in" width={150} height={107} className="h-[107px] w-auto" />
+            <Link href="/" aria-label={`${s.name} home`} className="inline-block">
+              <img src={logo} alt={s.name} width={150} height={107} className="h-[107px] w-auto" />
             </Link>
             <p className="mt-5 max-w-[280px] leading-normal text-ui-grey">Authentic shawarma, made fresh every day.</p>
             <div className="mt-5 flex gap-3">
@@ -70,17 +73,17 @@ export function Footer() {
         </div>
         <div className="mt-12 h-px bg-white/[0.12]" />
         <div className="mt-12 flex justify-between text-sm">
-          <p className="text-ui-grey">© 2026 Shawarma.in · All rights reserved</p>
-          <p className="font-semibold text-orange">{SITE.brandLine}</p>
+          <p className="text-ui-grey">© {new Date().getFullYear()} {cap(s.name)} · All rights reserved</p>
+          <p className="font-semibold text-orange">{s.brandLine}</p>
         </div>
       </div>
 
       {/* Mobile (Figma mobile footer); bottom padding leaves room for the bottom nav */}
       <div className="flex flex-col items-center gap-5 px-5 pb-[120px] pt-10 text-center md:hidden">
-        <Link href="/" aria-label="shawarma.in home">
-          <img src="/figma/logo-orange.svg" alt="shawarma.in" width={120} height={86} className="h-[86px] w-auto" />
+        <Link href="/" aria-label={`${s.name} home`}>
+          <img src={logo} alt={s.name} width={120} height={86} className="h-[86px] w-auto" />
         </Link>
-        <p className="text-sm font-medium text-ui-grey">Changaramkulam · {SITE.hours}</p>
+        <p className="text-sm font-medium text-ui-grey">{s.area} · {s.hours}</p>
         <nav className="flex flex-wrap justify-center gap-5 text-sm font-semibold" aria-label="Footer">
           <Link href="/menu">Menu</Link>
           <Link href="/#offers">Offers</Link>
@@ -90,8 +93,10 @@ export function Footer() {
         <nav className="flex flex-wrap justify-center gap-4 text-xs text-ui-grey" aria-label="Legal">
           {LEGAL.map((l, i) => <Link key={l.href} href={l.href}>{LEGAL_SHORT[i]}</Link>)}
         </nav>
-        <p className="text-xs text-ui-grey">© 2026 Shawarma.in</p>
+        <p className="text-xs text-ui-grey">© {new Date().getFullYear()} {cap(s.name)}</p>
       </div>
     </footer>
   );
 }
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);

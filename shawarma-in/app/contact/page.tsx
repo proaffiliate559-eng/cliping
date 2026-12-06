@@ -3,16 +3,18 @@ import { Clock, MapPin, Navigation, Phone } from "lucide-react";
 import { Btn, PageHero } from "@/components/ui";
 import { Reveal } from "@/components/reveal";
 import { InstagramIcon, WhatsAppIcon } from "@/components/icons";
-import { SITE, telLink, waLink } from "@/lib/site";
+import { telLink, waLink } from "@/lib/site";
+import { getContent } from "@/lib/content/server";
 import { ContactForm } from "./contact-form";
 
 export const metadata: Metadata = { title: "Locations & Contact", description: "Find shawarma.in in Changaramkulam, Kerala. Always open. Call, WhatsApp or message us." };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const { settings: SITE } = await getContent();
   const rows = [
     { Icon: MapPin, label: "Address", value: SITE.address, href: SITE.mapLink },
     { Icon: Clock, label: "Timings", value: SITE.hours },
-    { Icon: Phone, label: "Phone", value: SITE.phoneDisplay, href: telLink },
+    { Icon: Phone, label: "Phone", value: SITE.phoneDisplay, href: telLink(SITE.phone) },
     { Icon: InstagramIcon, label: "Instagram", value: SITE.instagramHandle, href: SITE.instagramUrl },
   ];
   return (
@@ -26,7 +28,7 @@ export default function ContactPage() {
               <span className="size-2 rounded-full bg-success" /> Open now
             </span>
             <h2 className="mt-4 text-2xl font-bold"><span className="text-orange">{SITE.name}</span></h2>
-            <p className="text-charcoal/70">Changaramkulam, Kerala</p>
+            <p className="text-charcoal/70">{SITE.area}, Kerala</p>
             <ul className="mt-6 space-y-4">
               {rows.map(({ Icon, label, value, href }) => (
                 <li key={label} className="flex gap-3">
@@ -39,8 +41,8 @@ export default function ContactPage() {
               ))}
             </ul>
             <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-              <Btn href={telLink} external><Phone className="size-4" /> Call now</Btn>
-              <a href={waLink("Hi shawarma.in!")} target="_blank" rel="noopener noreferrer"
+              <Btn href={telLink(SITE.phone)} external><Phone className="size-4" /> Call now</Btn>
+              <a href={waLink(SITE.whatsapp, `Hi ${SITE.name}!`)} target="_blank" rel="noopener noreferrer"
                 className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 font-semibold text-white transition hover:-translate-y-0.5">
                 <WhatsAppIcon /> WhatsApp
               </a>
@@ -49,7 +51,7 @@ export default function ContactPage() {
           </Reveal>
           <Reveal delay={100} className="min-h-[320px] overflow-hidden rounded-[24px] bg-ivory shadow-soft">
             <iframe
-              title="Map showing shawarma.in in Changaramkulam, Kerala"
+              title={`Map showing ${SITE.name} in ${SITE.area}, Kerala`}
               src={SITE.mapEmbed}
               className="h-full min-h-[320px] w-full border-0 md:min-h-[480px]"
               loading="lazy"
@@ -67,10 +69,10 @@ export default function ContactPage() {
             <h2 className="h2 mt-3">Questions, catering or feedback? <span className="text-orange">We&apos;re listening.</span></h2>
             <p className="mt-4 text-charcoal/75">Planning a party, office lunch or event? Want to tell us how we did? Drop us a message and we&apos;ll get back to you quickly.</p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Btn href={telLink} external variant="secondary"><Phone className="size-4" /> {SITE.phoneDisplay}</Btn>
+              <Btn href={telLink(SITE.phone)} external variant="secondary"><Phone className="size-4" /> {SITE.phoneDisplay}</Btn>
             </div>
           </Reveal>
-          <Reveal delay={100}><ContactForm /></Reveal>
+          <Reveal delay={100}><ContactForm whatsapp={SITE.whatsapp} /></Reveal>
         </div>
       </section>
     </>

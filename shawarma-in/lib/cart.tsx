@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { findItem, type MenuItem } from "./menu";
+import { comboItem, visibleItems, type MenuItem } from "./menu";
+import { useContent } from "./content/context";
 
 type Lines = Record<string, number>;
 type CartLine = { item: MenuItem; qty: number };
@@ -22,8 +23,17 @@ const CartContext = createContext<Cart | null>(null);
 const KEY = "shawarma-in-cart";
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const { menu, offers } = useContent();
   const [raw, setRaw] = useState<Lines>({});
   const [ready, setReady] = useState(false);
+
+  // Prices always come from the published menu, so a price change applies to saved carts too.
+  const catalog = useMemo(() => {
+    const map = new Map(visibleItems(menu).map((i) => [i.id, i]));
+    const combo = comboItem(offers);
+    if (combo) map.set(combo.id, combo);
+    return map;
+  }, [menu, offers]);
 
   useEffect(() => {
     try {
@@ -53,7 +63,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<Cart>(() => {
     const lines = Object.entries(raw)
-      .map(([id, qty]) => ({ item: findItem(id), qty }))
+      .map(([id, qty]) => ({ item: catalog.get(id), qty }))
       .filter((l): l is CartLine => !!l.item && l.qty > 0);
     return {
       lines,
@@ -66,7 +76,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       remove,
       clear,
     };
-  }, [raw, ready, add, dec, remove, clear]);
+  }, [raw, ready, catalog, add, dec, remove, clear]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

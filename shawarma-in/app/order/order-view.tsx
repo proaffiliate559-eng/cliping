@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Bike, CheckCircle2, ShoppingBag, Store, Trash2 } from "lucide-react";
 import { useCart } from "@/lib/cart";
-import { SITE, inr, waLink } from "@/lib/site";
+import { inr, waLink } from "@/lib/site";
+import { useContent } from "@/lib/content/context";
 import { FoodImage } from "@/components/food-art";
 import { QtyStepper } from "@/components/add-button";
 import { Btn } from "@/components/ui";
@@ -14,6 +15,7 @@ type Errors = Partial<Record<"name" | "phone" | "address", string>>;
 
 export function OrderView() {
   const cart = useCart();
+  const { settings: SITE } = useContent();
   const [mode, setMode] = useState<Mode>("delivery");
   const [form, setForm] = useState({ name: "", phone: "", address: "", notes: "" });
   const [errors, setErrors] = useState<Errors>({});
@@ -47,7 +49,7 @@ export function OrderView() {
       form.notes.trim() ? `Notes: ${form.notes.trim()}` : null,
     ].filter((x) => x !== null).join("\n");
 
-    window.open(waLink(msg), "_blank", "noopener");
+    window.open(waLink(SITE.whatsapp, msg), "_blank", "noopener");
     cart.clear();
     setSent(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -170,11 +172,12 @@ function Field({ label, error, className = "", children }: { label: string; erro
 }
 
 function AltOrder({ className = "" }: { className?: string }) {
+  const { settings: SITE } = useContent();
   return (
     <div className={className}>
       <div className="flex items-center gap-3 text-sm text-ui-grey"><span className="h-px flex-1 bg-charcoal/10" />or order on<span className="h-px flex-1 bg-charcoal/10" /></div>
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <a href={waLink("Hi shawarma.in! I'd like to place an order.")} target="_blank" rel="noopener noreferrer"
+        <a href={waLink(SITE.whatsapp, `Hi ${SITE.name}! I'd like to place an order.`)} target="_blank" rel="noopener noreferrer"
           className="flex h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] font-semibold text-white transition hover:-translate-y-0.5">
           <WhatsAppIcon /> WhatsApp
         </a>

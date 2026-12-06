@@ -6,7 +6,7 @@ import { Btn } from "@/components/ui";
 import { waLink } from "@/lib/site";
 
 // No backend yet: messages are handed to WhatsApp. Swap `submit` for an API call when one exists.
-export function ContactForm() {
+export function ContactForm({ whatsapp }: { whatsapp: string }) {
   const [f, setF] = useState({ name: "", phone: "", email: "", message: "" });
   const [err, setErr] = useState<Record<string, string>>({});
   const [done, setDone] = useState(false);
@@ -25,7 +25,7 @@ export function ContactForm() {
     setErr(er);
     if (Object.values(er).some(Boolean)) return;
     const text = `Website enquiry\nName: ${f.name}\nPhone: ${f.phone}${f.email ? `\nEmail: ${f.email}` : ""}\n\n${f.message}`;
-    window.open(waLink(text), "_blank", "noopener");
+    window.open(waLink(whatsapp, text), "_blank", "noopener");
     setDone(true);
   };
 

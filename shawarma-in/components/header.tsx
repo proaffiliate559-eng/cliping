@@ -4,20 +4,22 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Menu, Phone, Search, ShoppingCart, Sparkles, X } from "lucide-react";
-import { NAV, SITE, telLink } from "@/lib/site";
+import { NAV, telLink } from "@/lib/site";
+import { useContent } from "@/lib/content/context";
 import { useCart } from "@/lib/cart";
 import { Btn } from "./ui";
 
 /** Figma "Promo Bar": charcoal strip above the navbar. */
 export function PromoBar() {
-  if (!SITE.promoCode) return null;
+  const { offers } = useContent();
+  if (!offers.promoEnabled || !(offers.promoText || offers.promoCode)) return null;
   return (
     <div className="bg-charcoal py-2 text-center text-xs font-semibold text-white md:py-2.5 md:text-sm md:font-medium">
       <p className="flex items-center justify-center gap-2.5 px-4">
         <Sparkles className="hidden size-4 text-highlight md:block" aria-hidden />
-        <span className="md:hidden">{SITE.promoTextShort}</span>
-        <span className="hidden md:inline">{SITE.promoText}</span>
-        <span className="font-extrabold text-highlight">{SITE.promoCode}</span>
+        <span className="md:hidden">{offers.promoTextShort}</span>
+        <span className="hidden md:inline">{offers.promoText}</span>
+        <span className="font-extrabold text-highlight">{offers.promoCode}</span>
       </p>
     </div>
   );
@@ -28,6 +30,7 @@ export function Header() {
   const [open, setOpen] = useState(false);
   const [hash, setHash] = useState("");
   const cart = useCart();
+  const { settings } = useContent();
 
   useEffect(() => {
     const sync = () => setHash(window.location.hash);
@@ -65,8 +68,8 @@ export function Header() {
           {open ? <X className="size-6" /> : <Menu className="size-6" />}
         </button>
 
-        <Link href="/" className="shrink-0 max-lg:absolute max-lg:left-1/2 max-lg:-translate-x-1/2" aria-label="shawarma.in home">
-          <img src="/figma/logo-orange.svg" alt="shawarma.in" width={112} height={80} className="h-[60px] w-auto md:h-20" />
+        <Link href="/" className="shrink-0 max-lg:absolute max-lg:left-1/2 max-lg:-translate-x-1/2" aria-label={`${settings.name} home`}>
+          <img src={settings.logo || "/figma/logo-orange.svg"} alt={settings.name} width={112} height={80} className="h-[60px] w-auto md:h-20" />
         </Link>
 
         <nav className="hidden lg:block" aria-label="Main">
@@ -114,9 +117,9 @@ export function Header() {
           </ul>
           <div className="mt-8 grid gap-3">
             <Btn href="/menu">Order Now</Btn>
-            <Btn href={telLink} external variant="outline"><Phone className="size-4" /> {SITE.phoneDisplay}</Btn>
+            <Btn href={telLink(settings.phone)} external variant="outline"><Phone className="size-4" /> {settings.phoneDisplay}</Btn>
           </div>
-          <p className="mt-auto pt-10 text-center text-sm font-medium text-muted">Changaramkulam · {SITE.hours}</p>
+          <p className="mt-auto pt-10 text-center text-sm font-medium text-muted">{settings.area} · {settings.hours}</p>
         </nav>
       </div>
     </header>

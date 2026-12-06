@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Heart, Leaf, Sparkles, Zap, Store, Armchair, Package } from "lucide-react";
 import { Blob, Btn, PageHero, SectionHeading } from "@/components/ui";
 import { Reveal } from "@/components/reveal";
-import { SITE } from "@/lib/site";
+import { getContent } from "@/lib/content/server";
 
 export const metadata: Metadata = { title: "About", description: "The story of shawarma.in: authentic shawarma, fresh ingredients and Kerala roots." };
 
@@ -13,13 +13,11 @@ const VALUES = [
   { Icon: Zap, title: "Fast", text: "Hot food, quick service and delivery that doesn't keep you waiting." },
 ];
 
-const GALLERY: { title: string; Icon: typeof Store; src?: string }[] = [
-  { title: "Our storefront", Icon: Store, src: "/images/storefront.jpg" },
-  { title: "Inside the outlet", Icon: Armchair, src: "/images/friends.jpg" },
-  { title: "Packed with care", Icon: Package, src: "/images/packaging.jpg" },
-];
+const PLACEHOLDER_ICONS = [Store, Armchair, Package];
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const { settings: SITE, gallery: g } = await getContent();
+  const GALLERY = g.items.map((it, i) => ({ ...it, Icon: PLACEHOLDER_ICONS[i % 3] }));
   return (
     <>
       <PageHero eyebrow="Our Story" title="About Us" intro="Born in Changaramkulam. Built on one simple idea: real shawarma, real flavour." />
@@ -28,17 +26,15 @@ export default function AboutPage() {
         <div className="container-x grid items-center gap-10 md:grid-cols-2 md:gap-16">
           <Reveal>
             <p className="eyebrow">Authentic Shawarma</p>
-            <h2 className="h2 mt-3">A passion for the perfect wrap, <span className="text-orange">rooted in Kerala.</span></h2>
+            <h2 className="h2 mt-3">{g.storyTitle} {g.storyAccent && <span className="text-orange">{g.storyAccent}</span>}</h2>
             <div className="mt-5 space-y-4 text-charcoal/80">
-              <p>shawarma.in started with a craving we couldn&apos;t shake: shawarma the way it&apos;s meant to be. Juicy, slow-roasted chicken, carved fresh off the spit, wrapped warm with crisp veggies and a garlic sauce that people drive across town for.</p>
-              <p>We&apos;re a Changaramkulam brand at heart. Kerala&apos;s love for bold spice and good company shapes everything we do, from our fiery Spicy Special to the late-night conversations at our counter.</p>
-              <p>Every ingredient is prepped fresh every day. No shortcuts, no reheating, no compromises. Just good food and good mood.</p>
+              {g.storyParagraphs.filter(Boolean).map((t, i) => <p key={i}>{t}</p>)}
             </div>
             <Btn href="/menu" arrow className="mt-8">See the menu</Btn>
           </Reveal>
           <Reveal delay={120} className="relative">
             <div className="relative overflow-hidden rounded-[28px] shadow-lift">
-              <img src="/images/delivery.jpg" alt="shawarma.in outlet with a branded delivery scooter" className="aspect-[4/3] w-full object-cover md:aspect-square" loading="lazy" />
+              <img src={g.storyImage || "/images/delivery.jpg"} alt={g.storyImageAlt} className="aspect-[4/3] w-full object-cover md:aspect-square" loading="lazy" />
             </div>
           </Reveal>
         </div>
@@ -61,9 +57,9 @@ export default function AboutPage() {
 
       <section className="py-16 md:py-24">
         <div className="container-x">
-          <SectionHeading eyebrow="The crew" title={<>The people behind <span className="text-orange">every wrap</span></>} intro="Our team in their beige-and-orange best, carving, rolling and smiling all day long." />
+          <SectionHeading eyebrow="The crew" title={accentLast(g.teamTitle, 2)} intro={g.teamIntro} />
           <Reveal className="mt-10 overflow-hidden rounded-[28px] shadow-lift md:mt-14">
-            <img src="/images/team.jpg" alt="The shawarma.in team in beige polos with orange collars and orange caps" className="aspect-[4/3] w-full object-cover md:aspect-[16/9]" loading="lazy" />
+            <img src={g.teamImage || "/images/team.jpg"} alt={g.teamImageAlt} className="aspect-[4/3] w-full object-cover md:aspect-[16/9]" loading="lazy" />
           </Reveal>
         </div>
       </section>
@@ -73,7 +69,7 @@ export default function AboutPage() {
           <SectionHeading eyebrow="Visit us" title={<>Inside <span className="text-orange">{SITE.name}</span></>} />
           <div className="mt-10 grid gap-4 sm:grid-cols-3 md:mt-14 md:gap-6">
             {GALLERY.map(({ title, Icon, src }, i) => (
-              <Reveal key={title} delay={i * 90}>
+              <Reveal key={`${title}-${i}`} delay={i * 90}>
                 <figure className="group overflow-hidden rounded-[20px] bg-beige shadow-soft">
                   <div className="relative grid aspect-[4/3] place-items-center overflow-hidden bg-[linear-gradient(135deg,#f6efe6,#ecd9bf)]">
                     {src ? <img src={src} alt={title} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" /> : (
@@ -93,4 +89,11 @@ export default function AboutPage() {
       </section>
     </>
   );
+}
+
+/** Colour the last `n` words orange, as in the original headings. */
+function accentLast(t: string, n: number) {
+  const words = t.trim().split(/\s+/);
+  if (words.length <= n) return t;
+  return <>{words.slice(0, -n).join(" ")} <span className="text-orange">{words.slice(-n).join(" ")}</span></>;
 }

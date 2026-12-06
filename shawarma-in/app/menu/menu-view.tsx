@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CATEGORIES, COMBO, COMBO_HEADLINE, MENU, comboRegular, type CategoryId } from "@/lib/menu";
+import { COMBO_ID, comboRegular, visibleItems } from "@/lib/menu";
+import { useContent } from "@/lib/content/context";
 import { inr } from "@/lib/site";
 import { AddButton } from "@/components/add-button";
 import { FloatingCart } from "@/components/mobile-order-bar";
@@ -9,7 +10,10 @@ import { Reveal } from "@/components/reveal";
 import { MenuCard } from "@/components/menu-card";
 
 export function MenuView() {
-  const [active, setActive] = useState<CategoryId>("shawarma");
+  const { menu, offers } = useContent();
+  const items = visibleItems(menu);
+  const CATEGORIES = menu.categories.filter((c) => items.some((i) => i.category === c.id));
+  const [active, setActive] = useState(CATEGORIES[0]?.id ?? "");
   const tabsRef = useRef<HTMLDivElement>(null);
   const clickLock = useRef(false);
 
@@ -18,7 +22,7 @@ export function MenuView() {
     const io = new IntersectionObserver(
       (entries) => {
         if (clickLock.current) return;
-        for (const e of entries) if (e.isIntersecting) setActive(e.target.id as CategoryId);
+        for (const e of entries) if (e.isIntersecting) setActive(e.target.id);
       },
       { rootMargin: "-40% 0px -55% 0px" },
     );
@@ -27,7 +31,8 @@ export function MenuView() {
       if (el) io.observe(el);
     });
     return () => io.disconnect();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menu]);
 
   // Keep the active tab visible in the horizontal strip on mobile.
   useEffect(() => {
@@ -35,7 +40,7 @@ export function MenuView() {
     btn?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   }, [active]);
 
-  const go = (id: CategoryId) => {
+  const go = (id: string) => {
     setActive(id);
     clickLock.current = true;
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -64,7 +69,7 @@ export function MenuView() {
       </div>
 
       <div className="container-x py-10 md:py-14">
-        <ComboStrip />
+        {offers.comboEnabled && <ComboStrip />}
         {CATEGORIES.map((c) => (
           <section key={c.id} id={c.id} className="scroll-mt-40 pt-10 first:pt-0 md:scroll-mt-52 md:pt-16" aria-labelledby={`${c.id}-title`}>
             <div className="mb-6 flex items-end justify-between gap-4 md:mb-8">
@@ -74,7 +79,7 @@ export function MenuView() {
               </div>
             </div>
             <div className="grid gap-5 sm:grid-cols-2 md:gap-6 lg:grid-cols-4">
-              {MENU.filter((m) => m.category === c.id).map((item, i) => (
+              {items.filter((m) => m.category === c.id).map((item, i) => (
                 <Reveal key={item.id} delay={(i % 4) * 80}><MenuCard item={item} /></Reveal>
               ))}
             </div>
@@ -87,15 +92,17 @@ export function MenuView() {
 }
 
 function ComboStrip() {
+  const { menu, offers } = useContent();
+  const regular = comboRegular(offers, menu);
   return (
     <div className="flex flex-col items-start gap-4 overflow-hidden rounded-[24px] bg-charcoal p-5 text-white sm:flex-row sm:items-center md:gap-6 md:p-6">
-      <img src={COMBO.image} alt="" className="hidden size-20 shrink-0 rounded-2xl object-cover sm:block md:size-24" />
+      <img src={offers.comboImage || "/figma/offer.jpg"} alt="" className="hidden size-20 shrink-0 rounded-2xl object-cover sm:block md:size-24" />
       <div className="min-w-0 flex-1">
         <span className="inline-block rounded-full bg-highlight px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-charcoal">Combo deal</span>
-        <p className="mt-2 text-lg font-extrabold leading-tight md:text-2xl">{COMBO_HEADLINE} <span className="text-orange">for just {inr(COMBO.price)}</span></p>
-        <p className="mt-1 text-sm text-ui-grey">{COMBO.description} <span className="line-through">{inr(comboRegular)}</span></p>
+        <p className="mt-2 text-lg font-extrabold leading-tight md:text-2xl">{offers.comboHeadline} <span className="text-orange">for just {inr(offers.comboPrice)}</span></p>
+        <p className="mt-1 text-sm text-ui-grey">{offers.comboDescription} {regular > offers.comboPrice && <span className="line-through">{inr(regular)}</span>}</p>
       </div>
-      <div className="shrink-0"><AddButton id={COMBO.id} name={COMBO.name} /></div>
+      <div className="shrink-0"><AddButton id={COMBO_ID} name={offers.comboName} /></div>
     </div>
   );
 }

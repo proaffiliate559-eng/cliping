@@ -4,29 +4,34 @@ import Link from "next/link";
 import { useState } from "react";
 import { MenuCard } from "@/components/menu-card";
 import { Btn } from "@/components/ui";
-import { MENU, findItem, isVeg, type MenuItem } from "@/lib/menu";
+import { isVeg, visibleItems, type MenuItem } from "@/lib/menu";
+import { useContent } from "@/lib/content/context";
 
-const TABS = [
-  { id: "all", label: "All", short: "All" },
-  { id: "shawarma", label: "Shawarma Rolls", short: "Rolls" },
-  { id: "fries", label: "Loaded Fries", short: "Fries" },
-  { id: "sides", label: "Sides", short: "Sides" },
-  { id: "veg", label: "Veg", short: "Veg" },
-  { id: "drinks", label: "Drinks", short: "Drinks" },
-] as const;
-type TabId = (typeof TABS)[number]["id"];
-
-const FEATURED = ["classic", "spicy", "bbq", "loaded-fries"];
-
-function itemsFor(tab: TabId): MenuItem[] {
-  if (tab === "all") return FEATURED.map((id) => findItem(id)!);
-  if (tab === "veg") return MENU.filter(isVeg).slice(0, 4);
-  return MENU.filter((m) => m.category === tab).slice(0, 4);
-}
+// Short labels for the built-in categories on small screens (Figma mobile tabs).
+const SHORT: Record<string, string> = { shawarma: "Rolls", fries: "Fries", sides: "Sides", drinks: "Drinks" };
+const LONG: Record<string, string> = { shawarma: "Shawarma Rolls", fries: "Loaded Fries", sides: "Sides" };
 
 /** Figma "Bestsellers" section: category tabs + 4 menu cards (3 on mobile). */
 export function HomeMenu() {
-  const [tab, setTab] = useState<TabId>("all");
+  const { menu, home } = useContent();
+  const all = visibleItems(menu);
+  const tabs = [
+    { id: "all", label: "All", short: "All" },
+    ...menu.categories
+      .filter((c) => all.some((i) => i.category === c.id))
+      .map((c) => ({ id: c.id, label: LONG[c.id] ?? c.label, short: SHORT[c.id] ?? c.label })),
+  ];
+  if (all.some(isVeg)) tabs.splice(tabs.length - (tabs.at(-1)?.id === "drinks" ? 1 : 0), 0, { id: "veg", label: "Veg", short: "Veg" });
+
+  const [tab, setTab] = useState("all");
+  const itemsFor = (t: string): MenuItem[] => {
+    if (t === "all") {
+      const picked = home.featured.map((id) => all.find((i) => i.id === id)).filter((i): i is MenuItem => !!i);
+      return (picked.length ? picked : all).slice(0, 4);
+    }
+    if (t === "veg") return all.filter(isVeg).slice(0, 4);
+    return all.filter((m) => m.category === t).slice(0, 4);
+  };
   const items = itemsFor(tab);
   return (
     <section className="bg-beige py-10 md:py-24">
@@ -38,13 +43,13 @@ export function HomeMenu() {
         </div>
         {/* Desktop heading */}
         <div className="hidden text-center md:block">
-          <p className="eyebrow">Our menu</p>
-          <h2 className="h2 mt-3">Crowd favourites, fresh off the spit</h2>
-          <p className="mx-auto mt-3 max-w-[640px] text-lg text-muted">Hand-picked bestsellers our regulars can&apos;t stop ordering.</p>
+          <p className="eyebrow">{home.menuEyebrow}</p>
+          <h2 className="h2 mt-3">{home.menuTitle}</h2>
+          <p className="mx-auto mt-3 max-w-[640px] text-lg text-muted">{home.menuIntro}</p>
         </div>
 
         <div className="no-scrollbar -mx-5 mt-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:mt-12 md:justify-center md:gap-3 md:px-0" role="tablist" aria-label="Filter bestsellers">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               role="tab"

@@ -2,7 +2,7 @@ import type { Art, MenuItem } from "@/lib/menu";
 
 /**
  * Brand-coloured food illustrations used until real photography is added.
- * Set `image` on a menu item (lib/menu.ts) to show a photo instead.
+ * Upload a photo for the item in /admin/menu to show it instead.
  */
 export function FoodArt({ art, className = "" }: { art: Art; className?: string }) {
   return (
@@ -23,7 +23,11 @@ export function FoodImage({ item, className = "", artClassName = "", position = 
   }
   return (
     <div className={`flex h-full w-full items-center justify-center bg-[radial-gradient(circle_at_50%_40%,#fff6ea_0%,#f3e3cc_55%,#e9d3b4_100%)] ${className}`}>
-      <FoodArt art={item.art} className={`h-[82%] w-[82%] ${artClassName}`} />
+      {item.art ? (
+        <FoodArt art={item.art} className={`h-[82%] w-[82%] ${artClassName}`} />
+      ) : (
+        <img src="/logo-icon.svg" alt="" aria-hidden className="h-[46%] w-auto opacity-25" />
+      )}
     </div>
   );
 }

@@ -1,7 +1,9 @@
 import { PageHero } from "./ui";
-import { SITE, telLink } from "@/lib/site";
+import { telLink } from "@/lib/site";
+import { getContent } from "@/lib/content/server";
 
-export function LegalPage({ title, sections }: { title: string; sections: { h: string; p: string }[] }) {
+export async function LegalPage({ title, sections }: { title: string; sections: { h: string; p: string }[] }) {
+  const { settings: SITE } = await getContent();
   return (
     <>
       <PageHero eyebrow="Legal" title={title} intro="Last updated: 1 January 2026" />
@@ -19,7 +21,7 @@ export function LegalPage({ title, sections }: { title: string; sections: { h: s
           <section className="mt-8 border-t border-charcoal/10 pt-6">
             <h2 className="text-lg font-semibold md:text-xl">Contact</h2>
             <p className="mt-2 text-charcoal/80">
-              Questions? Reach {SITE.name} at {SITE.address}, or call <a href={telLink} className="font-semibold text-orange">{SITE.phoneDisplay}</a>.
+              Questions? Reach {SITE.name} at {SITE.address}, or call <a href={telLink(SITE.phone)} className="font-semibold text-orange">{SITE.phoneDisplay}</a>.
             </p>
           </section>
         </article>
